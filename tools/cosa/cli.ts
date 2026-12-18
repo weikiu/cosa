@@ -38,6 +38,32 @@ function options(name: string): string[] {
   for (let i = args.indexOf(name); i >= 0; i = args.indexOf(name)) values.push(args.splice(i, 2)[1] ?? "");
   return values;
 }
+/** `new` trata otra opción como ausencia de valor y no la consume. */
+function newOption(name: string): string | undefined {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  const value = args[i + 1];
+  if (value === undefined || value.startsWith("--")) {
+    args.splice(i, 1);
+    return undefined;
+  }
+  args.splice(i, 2);
+  return value;
+}
+function newOptions(name: string): string[] {
+  const values: string[] = [];
+  for (let i = args.indexOf(name); i >= 0; i = args.indexOf(name)) {
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) {
+      args.splice(i, 1);
+      values.push("");
+    } else {
+      args.splice(i, 2);
+      values.push(value);
+    }
+  }
+  return values;
+}
 function flag(name: string): boolean {
   const i = args.indexOf(name);
   if (i >= 0) args.splice(i, 1);
@@ -55,8 +81,8 @@ switch (cmd) {
   case "impact": finish(args[0] ? impact(root, args[0]) : { ok: false, lines: ["Uso: cosa impact <capacidad>"] });
   case "new": {
     const id = args.shift();
-    const capability = option("--capability");
-    const edits = options("--edit");
+    const capability = newOption("--capability");
+    const edits = newOptions("--edit");
     if (!id || !capability) {
       console.log("Uso: cosa new <ID> --capability <capacidad> --edit <ruta> [--edit <ruta>…]");
       process.exit(1);
