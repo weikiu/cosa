@@ -1,0 +1,57 @@
+# herramienta.congelar_paquete
+
+**Propietario:** equipo-plataforma · **Visibilidad:** pública · **Punto de entrada:** `tools/cosa/freeze.ts` → `freezePackage` · **CLI:** `cosa freeze <ID>`
+
+Congela un paquete planificado: comprueba que esté listo, crea su rama si hace falta y registra el commit de congelamiento. Es el paso que sigue a `cosa new` y a completar el borrador. No empuja la rama ni lanza al implementador.
+
+## Entradas y salidas
+
+`freezePackage(root, id, { vcs? })` devuelve `{ ok, lines }`. `vcs` es la frontera con el control de versiones (por defecto `gitVcs(root)`); toda operación de versiones pasa por ella.
+
+## Reglas, en orden
+
+Se evalúan en este orden y la primera que no se cumple corta con `ok` falso y una sola línea. **Si alguna falla, no se crea rama, no se cambia de rama y no se registra ningún commit**: el árbol de trabajo queda como estaba.
+
+| # | Regla | Línea si no se cumple |
+|---|---|---|
+| 1 | Existe `cosa/packages/<id>.yaml` en el árbol de trabajo | `FALLA  No existe cosa/packages/<id>.yaml` |
+| 2 | Ningún valor del paquete es un marcador | `FALLA  Quedan campos sin completar: <rutas>` |
+| 3 | `cosa validate` no informa errores | `FALLA  La estructura no es conforme (<n> error(es)): corré cosa validate` |
+| 4 | `base_commit` del paquete es la revisión actual (`HEAD`) | `FALLA  base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base` |
+| 5 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
+| 6 | El oráculo (`acceptance.oracle.check`) **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
+| 7 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
+
+Definiciones:
+
+- **Marcador:** un valor de texto, en cualquier nivel del YAML, que empieza con `<` y termina con `>`, como los que deja `cosa new`. Un texto que solo *contiene* `<…>`, como `cosa new <ID> --edit <ruta>`, no es un marcador. `<rutas>` lista la ruta de cada marcador con puntos y los índices de lista como números (`goal`, `contract.input`, `acceptance.cases.0.situación`), en el orden del documento, separadas por `, `.
+- **Cambios sin registrar:** archivos modificados, agregados, borrados o sin seguimiento respecto de `HEAD`, uno por archivo. `<rutas>` en la regla 5 lista los que no coinciden, en orden alfabético, separados por `, `.
+- **El oráculo falla:** su comando de `cosa/checks.yaml` sale con un código distinto de 0 al correrlo en la raíz del repositorio.
+
+## Si todas se cumplen
+
+1. Si la rama actual no es `cosa/<id>`, crea `cosa/<id>` desde `HEAD` y pasa a ella, conservando los cambios sin registrar.
+2. Registra todos los cambios sin registrar en un único commit con el mensaje `<id> r<revision>: congelar paquete, contrato y oráculo`, cuyo único padre es `base_commit`.
+3. Devuelve `ok` verdadero y estas líneas exactas:
+
+```
+  rama    cosa/<id>
+  commit  <SHA completo del commit de congelamiento>
+Paquete <id> r<revision> congelado. Siguiente paso: cosa run <id>
+```
+
+Después del congelamiento, el árbol de trabajo queda limpio y `cosa scope <id>` informa `Paquete congelado, sin parche de implementación todavía.`
+
+Para una revisión 2 o posterior, la rama `cosa/<id>` ya es la actual y `base_commit` es el candidato anterior: el congelamiento se registra en esa misma rama.
+
+## CLI
+
+`cosa freeze <ID>` sale con 0 si `ok` y con 1 si no. Sin `<ID>`, imprime `Uso: cosa freeze <ID>` y sale con 1. La ayuda (`cosa help`) incluye la línea de `freeze` después de la de `new`.
+
+## Efectos y permisos
+
+Puede crear la rama `cosa/<id>`, cambiar a ella y registrar un commit con la identidad y la firma que tenga configuradas el repositorio. Ejecuta el comando del oráculo. No empuja, no borra ramas ni reescribe historial.
+
+## Compatibilidad
+
+Comando nuevo. No cambia el comportamiento de ningún otro comando.

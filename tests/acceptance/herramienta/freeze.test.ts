@@ -1,0 +1,135 @@
+// ORÁCULO PROTEGIDO de contract.herramienta.congelar.
+// cosa freeze congela un paquete listo y, ante cualquier regla incumplida, no toca nada.
+import { afterAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { freezePackage } from "../../../tools/cosa/freeze";
+import { scope } from "../../../tools/cosa/scope";
+import { REPO, git, put } from "./fixture";
+import { CONTRACT, ORACLE, PKG, baseRepo, cleanupFreeze, plan } from "./freeze-fixture";
+
+afterAll(cleanupFreeze);
+
+const branch = (root: string) => git(root, "rev-parse", "--abbrev-ref", "HEAD");
+const pending = (root: string) => git(root, "status", "--porcelain", "-uall");
+/** Estado observable que una falla no puede cambiar. */
+const snapshot = (root: string) => ({
+  head: git(root, "rev-parse", "HEAD"), branch: branch(root), pending: pending(root),
+  branches: git(root, "branch", "--list", "--format=%(refname:short)"),
+});
+
+describe("contract.herramienta.congelar", () => {
+  test("congela en cosa/<ID>: un commit sobre la base con todo lo planificado", () => {
+    const root = baseRepo();
+    const base = plan(root);
+    const r = freezePackage(root, "V-7");
+    const head = git(root, "rev-parse", "HEAD");
+    expect(r.ok).toBe(true);
+    expect(r.lines).toEqual([
+      "  rama    cosa/V-7",
+      `  commit  ${head}`,
+      "Paquete V-7 r1 congelado. Siguiente paso: cosa run V-7",
+    ]);
+    expect(branch(root)).toBe("cosa/V-7");
+    expect(git(root, "rev-parse", "HEAD^")).toBe(base);
+    expect(git(root, "rev-list", "--count", `${base}..HEAD`)).toBe("1");
+    expect(git(root, "log", "-1", "--format=%s")).toBe("V-7 r1: congelar paquete, contrato y oráculo");
+    expect(git(root, "diff", "--name-only", base, "HEAD").split("\n").sort())
+      .toEqual([CONTRACT, "cosa/checks.yaml", PKG, ORACLE].sort());
+    expect(pending(root)).toBe("");
+    expect(git(root, "rev-parse", "main")).toBe(base);
+    expect(scope(root, "V-7").lines.at(-1)).toBe("Paquete congelado, sin parche de implementación todavía.");
+  });
+
+  test("un texto que solo contiene <…> no es un marcador; un valor entero entre <> sí", () => {
+    const ok = baseRepo();
+    plan(ok); // el goal del paquete contiene "cosa new <ID> --edit <ruta>"
+    expect(freezePackage(ok, "V-7").ok).toBe(true);
+
+    const root = baseRepo();
+    plan(root, {
+      goal: "<Un comportamiento verificable>",
+      contract: { input: "<entradas>", output: "1", errors: "ninguno", effects: "<efectos>" },
+      out_of_scope: ["algo", "<lo que no se toca>"],
+    });
+    const before = snapshot(root);
+    const r = freezePackage(root, "V-7");
+    expect(r).toEqual({ ok: false, lines: ["FALLA  Quedan campos sin completar: goal, out_of_scope.1, contract.input, contract.effects"] });
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  test("cada regla incumplida corta con su línea y deja todo como estaba", () => {
+    const cases: [string, (root: string) => void, string][] = [
+      ["sin paquete", () => {}, "FALLA  No existe cosa/packages/V-7.yaml"],
+      ["estructura", (root) => { plan(root, { capability: "ventas.inexistente" }); },
+        "FALLA  La estructura no es conforme"],
+      ["base vieja", (root) => {
+        put(root, "src/ventas/otro.ts", "export {};\n");
+        git(root, "add", "-A"); git(root, "commit", "-q", "-m", "otro");
+        plan(root, { base_commit: git(root, "rev-parse", "HEAD^") });
+      }, "FALLA  base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base"],
+      ["fuera de freeze_allow", (root) => {
+        plan(root);
+        put(root, "src/ventas/cobrar.ts", "export const cobrar = () => 1;\n");
+        // La política del árbol de trabajo amplía freeze_allow a src/**: no cuenta, manda la de HEAD.
+        put(root, "cosa/policy.yaml", "protected: []\nfreeze_allow: ['cosa/**', 'tests/acceptance/**', 'contracts/**', 'src/**']\n");
+      }, "FALLA  Cambios fuera de freeze_allow: cosa/policy.yaml, src/ventas/cobrar.ts"],
+      ["oráculo que ya pasa", (root) => { plan(root, {}, "true"); },
+        "FALLA  El oráculo paquete.V-7 ya pasa: no exige ningún cambio"],
+      ["rama ajena", (root) => { git(root, "branch", "cosa/V-7"); plan(root); },
+        "FALLA  La rama cosa/V-7 ya existe y no es la actual"],
+    ];
+    for (const [name, setup, line] of cases) {
+      const root = baseRepo();
+      setup(root);
+      const before = snapshot(root);
+      const r = freezePackage(root, "V-7");
+      expect({ name, ok: r.ok, lines: r.lines.length }).toEqual({ name, ok: false, lines: 1 });
+      expect({ name, line: r.lines[0]!.startsWith(line) }).toEqual({ name, line: true });
+      expect({ name, state: snapshot(root) }).toEqual({ name, state: before });
+    }
+  });
+
+  test("la estructura no conforme informa la cantidad de errores", () => {
+    const root = baseRepo();
+    plan(root, { capability: "ventas.inexistente" });
+    const r = freezePackage(root, "V-7");
+    expect(r.lines[0]).toMatch(/^FALLA {2}La estructura no es conforme \([1-9][0-9]* error\(es\)\): corré cosa validate$/);
+  });
+
+  test("una revisión 2 se congela en la rama actual cosa/<ID>, sobre el candidato anterior", () => {
+    const root = baseRepo();
+    plan(root);
+    expect(freezePackage(root, "V-7").ok).toBe(true);
+    put(root, "src/ventas/cobrar.ts", "export const cobrar = () => 2;\n");
+    git(root, "add", "-A"); git(root, "commit", "-q", "-m", "candidato r1");
+    const candidate = git(root, "rev-parse", "HEAD");
+    const text = git(root, "show", `HEAD:${PKG}`)
+      .replace(/^revision: 1$/m, "revision: 2").replace(/base_commit: \S+/, `base_commit: ${candidate}`);
+    put(root, PKG, text);
+    put(root, CONTRACT, "# ventas.cobrar\n\nDevuelve 1, nunca 2.\n");
+    const r = freezePackage(root, "V-7");
+    expect(r.ok).toBe(true);
+    expect(r.lines.at(-1)).toBe("Paquete V-7 r2 congelado. Siguiente paso: cosa run V-7");
+    expect(branch(root)).toBe("cosa/V-7");
+    expect(git(root, "rev-parse", "HEAD^")).toBe(candidate);
+    expect(git(root, "log", "-1", "--format=%s")).toBe("V-7 r2: congelar paquete, contrato y oráculo");
+    expect(pending(root)).toBe("");
+  });
+
+  test("la CLI congela, explica el uso y sale con su código", () => {
+    const root = baseRepo();
+    const cli = (...args: string[]) => spawnSync("bun", [join(REPO, "tools/cosa/cli.ts"), ...args],
+      { cwd: root, encoding: "utf8", env: { ...process.env, COSA_ROOT: root } });
+    const none = cli("freeze", "V-7");
+    expect(none.status).toBe(1);
+    expect(none.stdout.trim()).toBe("FALLA  No existe cosa/packages/V-7.yaml");
+    plan(root);
+    const ok = cli("freeze", "V-7");
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).toContain("Paquete V-7 r1 congelado.");
+    const usage = cli("freeze");
+    expect(usage.status).toBe(1);
+    expect(usage.stdout.trim()).toBe("Uso: cosa freeze <ID>");
+  });
+});
