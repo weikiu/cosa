@@ -40,9 +40,12 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
     return fail("Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar");
   }
 
-  const policyText = vcs.readAt(head, PATHS.policy);
   const pending = vcs.pendingPaths();
-  if (policyText === undefined || !pending) return fail("No se pudo comprobar freeze_allow en HEAD");
+  if (!pending) return fail("No se pudo comprobar freeze_allow en HEAD");
+  if (!pending.includes(pkgPath)) return fail(`${pkgPath} no tiene cambios para congelar`);
+
+  const policyText = vcs.readAt(head, PATHS.policy);
+  if (policyText === undefined) return fail("No se pudo comprobar freeze_allow en HEAD");
   const policy = parse(policyText) as Policy;
   const outside = pending.filter((path) => !matchesAny(policy.freeze_allow, path)).sort();
   if (outside.length) return fail(`Cambios fuera de freeze_allow: ${outside.join(", ")}`);
@@ -58,7 +61,15 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
 
   if (current !== branch && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
   const commit = vcs.commitAll(`${id} r${pkg.revision}: congelar paquete, contrato y oráculo`);
-  if (!commit || commit === head) return fail(`No se pudo registrar el congelamiento de ${id}`);
+  const failedCommit = () => fail(`No se pudo registrar el congelamiento de ${id}`);
+  if (!commit || commit === head || vcs.resolve(`${commit}^1`) !== head || vcs.resolve(`${commit}^2`)) {
+    return failedCommit();
+  }
+  const recorded = new Set(vcs.changedPaths(head, commit));
+  if (recorded.size !== pending.length || !pending.every((path) => recorded.has(path)) ||
+      vcs.readAt(commit, pkgPath) === undefined || !vcs.isClean()) {
+    return failedCommit();
+  }
   return { ok: true, lines: [
     `  rama    ${branch}`,
     `  commit  ${commit}`,
