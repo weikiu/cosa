@@ -7,9 +7,17 @@
 # este congelamiento revisa para sumar la línea de `cosa freeze`.
 #
 # Este paquete se congela a mano: cosa freeze todavía no existe.
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato 27d8663).
+# Con una fusión en curso, freeze creaba un commit con dos padres; y una ruta con acento
+# pasaba freeze pero cosa scope la rechazaba, porque changedPaths recibe de git la ruta
+# entre comillas y escapada (defecto previo de gitVcs, que también afecta a trackedFiles).
+# El contrato suma dos reglas, no casos: ninguna operación del control de versiones en
+# curso, y toda ruta de Vcs es literal. El preserve de r1 prohibía cambiar el
+# comportamiento de Vcs; ahora exige rutas literales. Base: el candidato de r1.
 id: COSA-008
-revision: 1
-base_commit: 88e233b3e6d0dc7f21424f82bc4e89a5b2438897
+revision: 2
+base_commit: 27d86637d7ed6e65fcfc6f10dd275cd809e20bb7
 goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
 domain: herramienta
 capability: herramienta.congelar_paquete
@@ -52,14 +60,14 @@ reuse:
 contract:
   input: Identificador de un paquete planificado en el árbol de trabajo
   output: "Rama cosa/<ID> con un commit de congelamiento sobre base_commit y tres líneas exactas"
-  errors: "Siete reglas, evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
+  errors: "Ocho reglas, evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
   effects: Crea la rama si no existe, pasa a ella, registra un commit y corre el comando del oráculo; no empuja
 setup:
   - bun install --frozen-lockfile
 preserve:
   - Todos los comandos existentes se comportan igual
   - La ayuda cambia solo en la línea de cosa freeze, según el oráculo revisado
-  - Las operaciones existentes de Vcs no cambian de firma ni de comportamiento
+  - Las operaciones existentes de Vcs no cambian de firma; changedPaths y trackedFiles cambian solo en devolver rutas literales (regla Rutas del contrato)
   - Usa el control de versiones solo a través de la interfaz Vcs
 allowed_operations:
   - leer los archivos de read_first y de write_allowlist, y tools/cosa/model.ts, tools/cosa/validate.ts, tools/cosa/controls.ts, tools/cosa/scope.ts y cosa/policy.yaml
@@ -73,6 +81,8 @@ acceptance:
     - {situación: "valores que son marcadores <…>", resultado: "FALLA con sus rutas en orden del documento y nada tocado"}
     - {situación: "texto que solo contiene <…>", resultado: "no es marcador"}
     - {situación: "sin paquete, estructura no conforme, base vieja, cambios fuera de freeze_allow (de HEAD), oráculo que ya pasa, rama ajena", resultado: "FALLA exacta, una línea y nada tocado"}
+    - {situación: "fusión o cherry-pick en curso (cualquier operación a medio terminar)", resultado: "FALLA exacta, nada tocado y nunca un commit con dos padres"}
+    - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}
     - {situación: revisión 2 en la rama cosa/<ID>, resultado: "commit sobre el candidato anterior en la misma rama"}
     - {situación: CLI, resultado: "0 al congelar, 1 al fallar, uso sin <ID>"}
     - {situación: cosa help, resultado: "incluye la línea de cosa freeze después de cosa new"}

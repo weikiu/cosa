@@ -18,20 +18,22 @@ Se evalúan en este orden y la primera que no se cumple corta con `ok` falso y u
 | 2 | Ningún valor del paquete es un marcador | `FALLA  Quedan campos sin completar: <rutas>` |
 | 3 | `cosa validate` no informa errores | `FALLA  La estructura no es conforme (<n> error(es)): corré cosa validate` |
 | 4 | `base_commit` del paquete es la revisión actual (`HEAD`) | `FALLA  base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base` |
-| 5 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
-| 6 | El oráculo (`acceptance.oracle.check`) **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
-| 7 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
+| 5 | No hay una operación del control de versiones a medio terminar (en git: fusión, rebase, cherry-pick o revert en curso, o archivos sin resolver) | `FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar` |
+| 6 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
+| 7 | El oráculo (`acceptance.oracle.check`) **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
+| 8 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
 
 Definiciones:
 
 - **Marcador:** un valor de texto, en cualquier nivel del YAML, que empieza con `<` y termina con `>`, como los que deja `cosa new`. Un texto que solo *contiene* `<…>`, como `cosa new <ID> --edit <ruta>`, no es un marcador. `<rutas>` lista la ruta de cada marcador con puntos y los índices de lista como números (`goal`, `contract.input`, `acceptance.cases.0.situación`), en el orden del documento, separadas por `, `.
-- **Cambios sin registrar:** archivos modificados, agregados, borrados o sin seguimiento respecto de `HEAD`, uno por archivo. `<rutas>` en la regla 5 lista los que no coinciden, en orden alfabético, separados por `, `.
+- **Cambios sin registrar:** archivos modificados, agregados, borrados o sin seguimiento respecto de `HEAD`, uno por archivo. `<rutas>` en la regla 6 lista los que no coinciden, en orden alfabético, separados por `, `.
+- **Rutas:** toda ruta, en las líneas de salida y en lo que devuelve cualquier operación de `Vcs` (`changedPaths`, `trackedFiles` y las que se agreguen), es el nombre literal del archivo relativo a la raíz, con cualquier carácter: acentos, `ñ`, espacios. Nunca entre comillas ni con escapes del control de versiones.
 - **El oráculo falla:** su comando de `cosa/checks.yaml` sale con un código distinto de 0 al correrlo en la raíz del repositorio.
 
 ## Si todas se cumplen
 
 1. Si la rama actual no es `cosa/<id>`, crea `cosa/<id>` desde `HEAD` y pasa a ella, conservando los cambios sin registrar.
-2. Registra todos los cambios sin registrar en un único commit con el mensaje `<id> r<revision>: congelar paquete, contrato y oráculo`, cuyo único padre es `base_commit`.
+2. Registra todos los cambios sin registrar en un único commit con el mensaje `<id> r<revision>: congelar paquete, contrato y oráculo`, cuyo **único** padre es `base_commit`. Nunca un commit de fusión.
 3. Devuelve `ok` verdadero y estas líneas exactas:
 
 ```
@@ -54,4 +56,4 @@ Puede crear la rama `cosa/<id>`, cambiar a ella y registrar un commit con la ide
 
 ## Compatibilidad
 
-Comando nuevo. No cambia el comportamiento de ningún otro comando.
+Comando nuevo. Las operaciones de `Vcs` conservan su firma. Desde la revisión 2, `changedPaths` y `trackedFiles` devuelven rutas literales (regla de **Rutas**): antes, git entregaba entre comillas y escapada toda ruta con caracteres fuera de ASCII, y `cosa scope` rechazaba como fuera de `freeze_allow` o de `write_allowlist` rutas que sí estaban permitidas. Es la única diferencia de comportamiento en otros comandos.

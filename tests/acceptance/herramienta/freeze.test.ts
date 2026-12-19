@@ -1,10 +1,12 @@
 // ORÁCULO PROTEGIDO de contract.herramienta.congelar.
 // cosa freeze congela un paquete listo y, ante cualquier regla incumplida, no toca nada.
+// Revisado en COSA-008 r2: operación del control de versiones en curso y rutas literales.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { freezePackage } from "../../../tools/cosa/freeze";
 import { scope } from "../../../tools/cosa/scope";
+import { gitVcs } from "../../../tools/cosa/vcs";
 import { REPO, git, put } from "./fixture";
 import { CONTRACT, ORACLE, PKG, baseRepo, cleanupFreeze, plan } from "./freeze-fixture";
 
@@ -68,6 +70,25 @@ describe("contract.herramienta.congelar", () => {
         git(root, "add", "-A"); git(root, "commit", "-q", "-m", "otro");
         plan(root, { base_commit: git(root, "rev-parse", "HEAD^") });
       }, "FALLA  base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base"],
+      ["fusión en curso", (root) => {
+        // Una rama que solo agrega otro contrato; la fusión queda abierta sin conflictos.
+        git(root, "switch", "-q", "-c", "otra");
+        put(root, "contracts/ventas/otro.md", "# otro\n");
+        git(root, "add", "-A"); git(root, "commit", "-q", "-m", "otra");
+        git(root, "switch", "-q", "main");
+        git(root, "merge", "-q", "--no-ff", "--no-commit", "otra");
+        plan(root);
+      }, "FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar"],
+      ["cherry-pick con conflicto", (root) => {
+        git(root, "switch", "-q", "-c", "otra");
+        put(root, CONTRACT, "# ventas.cobrar\n\nDevuelve 3.\n");
+        git(root, "add", "-A"); git(root, "commit", "-q", "-m", "otra");
+        git(root, "switch", "-q", "main");
+        put(root, CONTRACT, "# ventas.cobrar\n\nDevuelve 4.\n");
+        git(root, "add", "-A"); git(root, "commit", "-q", "-m", "main");
+        git(root, "cherry-pick", "otra"); // conflicto en el contrato: queda en curso
+        plan(root);
+      }, "FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar"],
       ["fuera de freeze_allow", (root) => {
         plan(root);
         put(root, "src/ventas/cobrar.ts", "export const cobrar = () => 1;\n");
@@ -95,6 +116,40 @@ describe("contract.herramienta.congelar", () => {
     plan(root, { capability: "ventas.inexistente" });
     const r = freezePackage(root, "V-7");
     expect(r.lines[0]).toMatch(/^FALLA {2}La estructura no es conforme \([1-9][0-9]* error\(es\)\): corré cosa validate$/);
+  });
+
+  test("las rutas son literales: acentos, ñ y espacios se congelan y scope las acepta", () => {
+    const root = baseRepo();
+    const base = plan(root);
+    const raras = ["contracts/ventas/cotización.md", "contracts/ventas/año y señal.md", "tests/acceptance/ventas/caso ñandú.ts"];
+    for (const p of raras) put(root, p, "x\n");
+    const r = freezePackage(root, "V-7");
+    expect(r.ok).toBe(true);
+    const head = git(root, "rev-parse", "HEAD");
+    expect(scope(root, "V-7").lines.at(-1)).toBe("Paquete congelado, sin parche de implementación todavía.");
+    const vcs = gitVcs(root);
+    for (const p of raras) {
+      expect({ p, changed: vcs.changedPaths(base, head).includes(p) }).toEqual({ p, changed: true });
+      expect({ p, tracked: (vcs.trackedFiles() ?? []).includes(p) }).toEqual({ p, tracked: true });
+    }
+    // Una ruta con acento fuera de freeze_allow se informa literal.
+    const other = baseRepo();
+    plan(other);
+    put(other, "src/ventas/cobranza señal.ts", "export {};\n");
+    expect(freezePackage(other, "V-7").lines).toEqual(["FALLA  Cambios fuera de freeze_allow: src/ventas/cobranza señal.ts"]);
+  });
+
+  test("scope acepta un parche en una ruta permitida con acento", () => {
+    const root = baseRepo();
+    plan(root, { write_allowlist: ["src/ventas/cobrar.ts", "src/ventas/cotización.ts"] });
+    expect(freezePackage(root, "V-7").ok).toBe(true);
+    put(root, "src/ventas/cotización.ts", "export const c = 1;\n");
+    put(root, "src/ventas/cobrar.ts", "export const cobrar = () => 1;\n");
+    git(root, "add", "-A"); git(root, "commit", "-q", "-m", "candidato");
+    const r = scope(root, "V-7");
+    expect(r.ok).toBe(true);
+    expect(r.lines.join("\n")).toContain("src/ventas/cotización.ts");
+    expect(r.lines.join("\n")).not.toContain("\\");
   });
 
   test("una revisión 2 se congela en la rama actual cosa/<ID>, sobre el candidato anterior", () => {
