@@ -1,0 +1,63 @@
+import { parse, parseDocument } from "yaml";
+import { runControls } from "./controls";
+import { isFile, matchesAny, PATHS, readText, type Package, type Policy, type Result } from "./model";
+import { validate } from "./validate";
+import { gitVcs, type FreezeVcs } from "./vcs";
+
+/** Map conserva el orden del YAML incluso cuando una clave es numérica. */
+function markers(value: unknown, path: string[] = [], ancestors = new Set<object>()): string[] {
+  if (typeof value === "string") {
+    return value.startsWith("<") && value.endsWith(">") ? [path.join(".")] : [];
+  }
+  if (!(value instanceof Map) && !Array.isArray(value)) return [];
+  if (ancestors.has(value)) return [];
+  ancestors.add(value);
+  const paths = Array.from(value.entries(), ([key, child]) => markers(child, [...path, String(key)], ancestors)).flat();
+  ancestors.delete(value);
+  return paths;
+}
+
+export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: { vcs?: FreezeVcs } = {}): Result {
+  const fail = (message: string): Result => ({ ok: false, lines: [`FALLA  ${message}`] });
+  const pkgPath = `${PATHS.packages}/${id}.yaml`;
+  if (!isFile(root, pkgPath)) return fail(`No existe ${pkgPath}`);
+
+  const doc = parseDocument(readText(root, pkgPath));
+  if (doc.errors.length === 0) {
+    const missing = markers(doc.toJS({ mapAsMap: true }));
+    if (missing.length) return fail(`Quedan campos sin completar: ${missing.join(", ")}`);
+  }
+  const errors = validate(root).filter((f) => f.level === "error").length;
+  if (errors) return fail(`La estructura no es conforme (${errors} error(es)): corré cosa validate`);
+
+  const pkg = doc.toJS() as Package;
+  const head = vcs.resolve("HEAD");
+  if (!head || vcs.resolve(pkg.base_commit) !== head) {
+    return fail("base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base");
+  }
+
+  const policyText = vcs.readAt(head, PATHS.policy);
+  const pending = vcs.pendingPaths();
+  if (policyText === undefined || !pending) return fail("No se pudo comprobar freeze_allow en HEAD");
+  const policy = parse(policyText) as Policy;
+  const outside = pending.filter((path) => !matchesAny(policy.freeze_allow, path)).sort();
+  if (outside.length) return fail(`Cambios fuera de freeze_allow: ${outside.join(", ")}`);
+
+  const check = pkg.acceptance.oracle.check;
+  const [oracle] = runControls(root, { ...pkg, acceptance: { ...pkg.acceptance, ci_checks: [check] } });
+  if (oracle?.result === "aprobado") return fail(`El oráculo ${check} ya pasa: no exige ningún cambio`);
+  if (oracle?.result !== "fallido") return fail(`No se pudo ejecutar el oráculo ${check}`);
+
+  const branch = `cosa/${id}`;
+  const current = vcs.currentBranch();
+  if (current !== branch && vcs.branchExists(branch)) return fail(`La rama ${branch} ya existe y no es la actual`);
+
+  if (current !== branch && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
+  const commit = vcs.commitAll(`${id} r${pkg.revision}: congelar paquete, contrato y oráculo`);
+  if (!commit || commit === head) return fail(`No se pudo registrar el congelamiento de ${id}`);
+  return { ok: true, lines: [
+    `  rama    ${branch}`,
+    `  commit  ${commit}`,
+    `Paquete ${id} r${pkg.revision} congelado. Siguiente paso: cosa run ${id}`,
+  ] };
+}

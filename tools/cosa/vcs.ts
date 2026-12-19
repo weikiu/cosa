@@ -26,7 +26,16 @@ export interface Vcs {
   dispose(dir: string): void;
 }
 
-export function gitVcs(root: string): Vcs {
+/** Operaciones adicionales para congelar un paquete, sin exigirlas a los demás consumidores. */
+export interface FreezeVcs extends Vcs {
+  currentBranch(): string | undefined;
+  branchExists(branch: string): boolean;
+  createAndSwitchBranch(branch: string): boolean;
+  /** Rutas con cambios respecto de HEAD, incluidas las que no tienen seguimiento. */
+  pendingPaths(): string[] | undefined;
+}
+
+export function gitVcs(root: string): FreezeVcs {
   const git = (args: string[]) => {
     const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
     return { ok: r.status === 0, out: r.stdout ?? "" };
@@ -64,6 +73,22 @@ export function gitVcs(root: string): Vcs {
       git(["add", "-A"]);
       git(["commit", "-q", "-m", message]);
       return git(["rev-parse", "HEAD"]).out.trim();
+    },
+    currentBranch() {
+      const r = git(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      return r.ok ? r.out.trim() : undefined;
+    },
+    branchExists(branch) {
+      return git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).ok;
+    },
+    createAndSwitchBranch(branch) {
+      return git(["switch", "-c", branch]).ok;
+    },
+    pendingPaths() {
+      const diff = git(["diff", "--name-only", "--no-renames", "-z", "HEAD", "--"]);
+      const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]);
+      if (!diff.ok || !untracked.ok) return undefined;
+      return [...new Set((diff.out + untracked.out).split("\0").filter(Boolean))].sort();
     },
     materialize(revision, dir) {
       return git(["worktree", "add", "-q", "--detach", dir, revision]).ok;
