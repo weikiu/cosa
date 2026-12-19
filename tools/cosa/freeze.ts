@@ -2,7 +2,16 @@ import { parse, parseDocument } from "yaml";
 import { runControls } from "./controls";
 import { isFile, matchesAny, PATHS, readText, type Package, type Policy, type Result } from "./model";
 import { validate } from "./validate";
-import { gitVcs, type FreezeVcs } from "./vcs";
+import { gitVcs, type FileSnapshot, type FreezeVcs } from "./vcs";
+
+function differingPaths(expected: FileSnapshot, actual: FileSnapshot): string[] {
+  return [...new Set([...expected.keys(), ...actual.keys()])].filter((path) => {
+    if (!expected.has(path) || !actual.has(path)) return true;
+    const before = expected.get(path);
+    const after = actual.get(path);
+    return before === undefined || after === undefined ? before !== after : !before.equals(after);
+  }).sort();
+}
 
 /** Map conserva el orden del YAML incluso cuando una clave es numérica. */
 function markers(value: unknown, path: string[] = [], ancestors = new Set<object>()): string[] {
@@ -40,18 +49,22 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
     return fail("Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar");
   }
 
-  const pending = vcs.pendingPaths();
+  const pending = vcs.pendingSnapshot();
   if (!pending) return fail("No se pudo comprobar freeze_allow en HEAD");
-  if (!pending.includes(pkgPath)) return fail(`${pkgPath} no tiene cambios para congelar`);
+  if (!pending.has(pkgPath)) return fail(`${pkgPath} no tiene cambios para congelar`);
 
   const policyText = vcs.readAt(head, PATHS.policy);
   if (policyText === undefined) return fail("No se pudo comprobar freeze_allow en HEAD");
   const policy = parse(policyText) as Policy;
-  const outside = pending.filter((path) => !matchesAny(policy.freeze_allow, path)).sort();
+  const outside = [...pending.keys()].filter((path) => !matchesAny(policy.freeze_allow, path)).sort();
   if (outside.length) return fail(`Cambios fuera de freeze_allow: ${outside.join(", ")}`);
 
   const check = pkg.acceptance.oracle.check;
   const [oracle] = runControls(root, { ...pkg, acceptance: { ...pkg.acceptance, ci_checks: [check] } });
+  const afterOracle = vcs.pendingSnapshot();
+  if (!afterOracle) return fail(`No se pudieron comprobar los cambios después del oráculo ${check}`);
+  const oracleChanges = differingPaths(pending, afterOracle);
+  if (oracleChanges.length) return fail(`El oráculo ${check} modificó el árbol de trabajo: ${oracleChanges.join(", ")}`);
   if (oracle?.result === "aprobado") return fail(`El oráculo ${check} ya pasa: no exige ningún cambio`);
   if (oracle?.result !== "fallido") return fail(`No se pudo ejecutar el oráculo ${check}`);
 
@@ -65,11 +78,13 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   if (!commit || commit === head || vcs.resolve(`${commit}^1`) !== head || vcs.resolve(`${commit}^2`)) {
     return failedCommit();
   }
-  const recorded = new Set(vcs.changedPaths(head, commit));
-  if (recorded.size !== pending.length || !pending.every((path) => recorded.has(path)) ||
-      vcs.readAt(commit, pkgPath) === undefined || !vcs.isClean()) {
-    return failedCommit();
+  const recorded = vcs.recordedSnapshot(head, commit);
+  if (!recorded) return failedCommit();
+  const commitChanges = differingPaths(pending, recorded);
+  if (commitChanges.length) {
+    return fail(`El commit ${commit} no coincide con lo comprobado: ${commitChanges.join(", ")}; revisalo antes de seguir`);
   }
+  if (recorded.get(pkgPath) === undefined || !vcs.isClean()) return failedCommit();
   return { ok: true, lines: [
     `  rama    ${branch}`,
     `  commit  ${commit}`,

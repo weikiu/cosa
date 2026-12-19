@@ -3,7 +3,7 @@
 // saber qué rutas cambiaron entre dos revisiones y leer un archivo en una revisión.
 // Cualquier sistema que las ofrezca sirve; `gitVcs` es la implementación incluida.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Vcs {
@@ -28,6 +28,9 @@ export interface Vcs {
   dispose(dir: string): void;
 }
 
+/** Contenido binario por ruta cambiada; undefined representa un borrado. */
+export type FileSnapshot = ReadonlyMap<string, Buffer | undefined>;
+
 /** Operaciones adicionales para congelar un paquete, sin exigirlas a los demás consumidores. */
 export interface FreezeVcs extends Vcs {
   currentBranch(): string | undefined;
@@ -37,6 +40,8 @@ export interface FreezeVcs extends Vcs {
   hasOperationInProgress(): boolean;
   /** Rutas con cambios respecto de HEAD, incluidas las que no tienen seguimiento. */
   pendingPaths(): string[] | undefined;
+  pendingSnapshot(): FileSnapshot | undefined;
+  recordedSnapshot(from: string, to: string): FileSnapshot | undefined;
 }
 
 export function gitVcs(root: string): FreezeVcs {
@@ -105,6 +110,43 @@ export function gitVcs(root: string): FreezeVcs {
       const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]);
       if (!diff.ok || !untracked.ok) return undefined;
       return [...new Set((diff.out + untracked.out).split("\0").filter(Boolean))].sort();
+    },
+    pendingSnapshot() {
+      const paths = this.pendingPaths();
+      if (!paths) return undefined;
+      const snapshot = new Map<string, Buffer | undefined>();
+      for (const path of paths) {
+        const file = join(root, path);
+        try {
+          const stat = lstatSync(file);
+          if (stat.isSymbolicLink()) snapshot.set(path, readlinkSync(file, { encoding: "buffer" }));
+          else if (stat.isFile()) snapshot.set(path, readFileSync(file));
+          else if (stat.isDirectory() && !path.endsWith("/")) snapshot.set(path, undefined);
+          else return undefined;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
+          snapshot.set(path, undefined);
+        }
+      }
+      return snapshot;
+    },
+    recordedSnapshot(from, to) {
+      const diff = git(["diff", "--name-status", "--no-renames", "-z", from, to, "--"]);
+      if (!diff.ok) return undefined;
+      const fields = nulFields(diff.out);
+      const snapshot = new Map<string, Buffer | undefined>();
+      for (let i = 0; i < fields.length; i += 2) {
+        const status = fields[i]!;
+        const path = fields[i + 1]!;
+        if (status === "D") snapshot.set(path, undefined);
+        else {
+          const blob = spawnSync("git", ["cat-file", "blob", `${to}:${path}`], { cwd: root, maxBuffer: Infinity });
+          if (blob.status !== 0) return undefined;
+          snapshot.set(path, blob.stdout);
+        }
+      }
+      return snapshot;
     },
     materialize(revision, dir) {
       return git(["worktree", "add", "-q", "--detach", dir, revision]).ok;
