@@ -19,14 +19,15 @@ Se evalúan en este orden y la primera que no se cumple corta con `ok` falso y u
 | 3 | `cosa validate` no informa errores | `FALLA  La estructura no es conforme (<n> error(es)): corré cosa validate` |
 | 4 | `base_commit` del paquete es la revisión actual (`HEAD`) | `FALLA  base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base` |
 | 5 | No hay una operación del control de versiones a medio terminar (en git: fusión, rebase, cherry-pick o revert en curso, o archivos sin resolver) | `FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar` |
-| 6 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
-| 7 | El oráculo (`acceptance.oracle.check`) **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
-| 8 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
+| 6 | `cosa/packages/<id>.yaml` está entre los cambios sin registrar (un archivo ignorado por el control de versiones no cuenta: no entraría al commit) | `FALLA  cosa/packages/<id>.yaml no tiene cambios para congelar` |
+| 7 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
+| 8 | El oráculo (`acceptance.oracle.check`) **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
+| 9 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
 
 Definiciones:
 
 - **Marcador:** un valor de texto, en cualquier nivel del YAML, que empieza con `<` y termina con `>`, como los que deja `cosa new`. Un texto que solo *contiene* `<…>`, como `cosa new <ID> --edit <ruta>`, no es un marcador. `<rutas>` lista la ruta de cada marcador con puntos y los índices de lista como números (`goal`, `contract.input`, `acceptance.cases.0.situación`), en el orden del documento, separadas por `, `.
-- **Cambios sin registrar:** archivos modificados, agregados, borrados o sin seguimiento respecto de `HEAD`, uno por archivo. `<rutas>` en la regla 6 lista los que no coinciden, en orden alfabético, separados por `, `.
+- **Cambios sin registrar:** archivos modificados, agregados, borrados o sin seguimiento respecto de `HEAD`, uno por archivo. Son exactamente los que entran al commit de congelamiento: los ignorados por el control de versiones (`.gitignore`, `.git/info/exclude` u otro) no son cambios sin registrar. `<rutas>` en la regla 7 lista los que no coinciden, en orden alfabético, separados por `, `.
 - **Rutas:** toda ruta, en las líneas de salida y en lo que devuelve cualquier operación de `Vcs` (`changedPaths`, `trackedFiles` y las que se agreguen), es el nombre literal del archivo relativo a la raíz, con cualquier carácter: acentos, `ñ`, espacios. Nunca entre comillas ni con escapes del control de versiones.
 - **El oráculo falla:** su comando de `cosa/checks.yaml` sale con un código distinto de 0 al correrlo en la raíz del repositorio.
 
@@ -41,6 +42,8 @@ Definiciones:
   commit  <SHA completo del commit de congelamiento>
 Paquete <id> r<revision> congelado. Siguiente paso: cosa run <id>
 ```
+
+**Postcondición:** `ok` verdadero garantiza que el commit de congelamiento contiene `cosa/packages/<id>.yaml` y todos los cambios sin registrar comprobados en las reglas 6 y 7, y nada más. Si el commit registrado no cumple eso, `freeze` no anuncia el congelamiento: devuelve `ok` falso con `FALLA  No se pudo registrar el congelamiento de <id>`.
 
 Después del congelamiento, el árbol de trabajo queda limpio y `cosa scope <id>` informa `Paquete congelado, sin parche de implementación todavía.`
 

@@ -16,8 +16,15 @@
 # curso, y toda ruta de Vcs es literal. El preserve de r1 prohibía cambiar el
 # comportamiento de Vcs; ahora exige rutas literales. Base: el candidato de r1.
 id: COSA-008
-revision: 2
-base_commit: 27d86637d7ed6e65fcfc6f10dd275cd809e20bb7
+#
+# Revisión 3, aprobada por Edu: dictamen desfavorable a la revisión 2 (candidato 4510474).
+# Con cosa/packages/<ID>.yaml ignorado (.git/info/exclude), freeze anunciaba el
+# congelamiento pero el commit no incluía el paquete, y cosa scope fallaba después. El
+# contrato de r1 y r2 no exigía que el paquete estuviera entre los cambios. Suma esa regla
+# (un ignorado no es un cambio) y una postcondición: ok garantiza que el commit contiene
+# el paquete y los cambios comprobados. Base: el candidato de r2.
+revision: 3
+base_commit: 451047414f730b73d8a16e7cc8e2051d2bb2a375
 goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
 domain: herramienta
 capability: herramienta.congelar_paquete
@@ -60,7 +67,7 @@ reuse:
 contract:
   input: Identificador de un paquete planificado en el árbol de trabajo
   output: "Rama cosa/<ID> con un commit de congelamiento sobre base_commit y tres líneas exactas"
-  errors: "Ocho reglas, evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
+  errors: "Nueve reglas, evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
   effects: Crea la rama si no existe, pasa a ella, registra un commit y corre el comando del oráculo; no empuja
 setup:
   - bun install --frozen-lockfile
@@ -82,6 +89,7 @@ acceptance:
     - {situación: "texto que solo contiene <…>", resultado: "no es marcador"}
     - {situación: "sin paquete, estructura no conforme, base vieja, cambios fuera de freeze_allow (de HEAD), oráculo que ya pasa, rama ajena", resultado: "FALLA exacta, una línea y nada tocado"}
     - {situación: "fusión o cherry-pick en curso (cualquier operación a medio terminar)", resultado: "FALLA exacta, nada tocado y nunca un commit con dos padres"}
+    - {situación: "paquete ignorado (.git/info/exclude, .gitignore)", resultado: "FALLA exacta y nada tocado; ok nunca sin el paquete en el commit"}
     - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}
     - {situación: revisión 2 en la rama cosa/<ID>, resultado: "commit sobre el candidato anterior en la misma rama"}
     - {situación: CLI, resultado: "0 al congelar, 1 al fallar, uso sin <ID>"}

@@ -1,6 +1,7 @@
 // ORÁCULO PROTEGIDO de contract.herramienta.congelar.
 // cosa freeze congela un paquete listo y, ante cualquier regla incumplida, no toca nada.
 // Revisado en COSA-008 r2: operación del control de versiones en curso y rutas literales.
+// Revisado en COSA-008 r3: un paquete ignorado no es un cambio para congelar.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -89,6 +90,15 @@ describe("contract.herramienta.congelar", () => {
         git(root, "cherry-pick", "otra"); // conflicto en el contrato: queda en curso
         plan(root);
       }, "FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar"],
+      ["paquete ignorado por .git/info/exclude", (root) => {
+        put(root, ".git/info/exclude", "cosa/packages/V-7.yaml\n");
+        plan(root);
+      }, "FALLA  cosa/packages/V-7.yaml no tiene cambios para congelar"],
+      ["paquete ignorado por .gitignore", (root) => {
+        put(root, ".gitignore", ".cosa/\ncosa/packages/*.yaml\n");
+        git(root, "add", "-A"); git(root, "commit", "-q", "-m", "ignorar paquetes");
+        plan(root);
+      }, "FALLA  cosa/packages/V-7.yaml no tiene cambios para congelar"],
       ["fuera de freeze_allow", (root) => {
         plan(root);
         put(root, "src/ventas/cobrar.ts", "export const cobrar = () => 1;\n");
