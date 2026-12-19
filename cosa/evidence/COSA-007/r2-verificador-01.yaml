@@ -1,0 +1,73 @@
+package: COSA-007
+revision: 2
+attempt: 1
+role: verificador
+model: gpt-6-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-1ihQL2/candidato
+base_commit: b0400c810097059600e9c8a53c63d20612b56242
+candidate_commit: be0b4c7b613060b05ed965102651645002f94f9b
+context_opened: []
+runtime:
+  name: fx
+  steps: 19
+  tool_calls: 19
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-1ihQL2/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-1ihQL2/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/new.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-1ihQL2/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.nuevo:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.nuevo,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  fd725462b5 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.05
+tokens:
+  input: 157960
+  output: 2855
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  En el candidato be0b4c7b613060b05ed965102651645002f94f9b encontré un defecto
+  en el punto de entrada real. Con cosa new V-7 --capability ventas.cobrar
+  --edit --edit src/a.ts, la CLI sale con 0 y crea el paquete con
+  write_allowlist: [--edit]. El contrato exige rechazar una ruta editable vacía,
+  salir con 1, mostrar FALLA  Ruta editable vacía en --edit y no escribir
+  archivos. El oráculo prueba --edit al final, pero no seguido de otro --edit.
+
+
+  Ejecuté bun run cosa scope COSA-007 --head
+  be0b4c7b613060b05ed965102651645002f94f9b, bun run cosa validate, bun run cosa
+  secrets, el comando acceptance.commands.ci y bun test: todos terminaron con
+  código 0; bun test registró 98 aprobadas y 0 fallidas. La reproducción puntual
+  también terminó con código 0 como comando de comprobación, pero observó el
+  defecto descrito. Verifiqué contrato, oráculo, CLI y parche en esta sesión
+  independiente; el árbol candidato quedó limpio. No escribí un archivo de
+  evidencia porque se prohibió modificar archivos.
+
+
+  DICTAMEN: desfavorable

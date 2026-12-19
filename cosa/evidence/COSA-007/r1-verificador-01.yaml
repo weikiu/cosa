@@ -1,0 +1,73 @@
+package: COSA-007
+revision: 1
+attempt: 1
+role: verificador
+model: gpt-6-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-gxhRQm/candidato
+base_commit: b3f8afa25ddfcf020e9cb179b76257d9add2a42f
+candidate_commit: b0400c810097059600e9c8a53c63d20612b56242
+context_opened: []
+runtime:
+  name: fx
+  steps: 19
+  tool_calls: 19
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-gxhRQm/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-gxhRQm/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/new.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-gxhRQm/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.nuevo:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.nuevo,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  f78a0336ab y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 1.57
+tokens:
+  input: 112563
+  output: 2493
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  En el candidato b0400c810097059600e9c8a53c63d20612b56242 encontré un defecto
+  no cubierto por el oráculo: cosa new <ID> --capability <válida> --edit, sin
+  valor para --edit, convierte esa opción en "" (cli.ts:38). newPackage solo
+  comprueba que el arreglo no esté vacío (new.ts:18), por lo que crea los tres
+  archivos con una ruta editable vacía. El contrato exige una ruta para cada
+  --edit; la prueba de CLI solo cubre una ruta válida y la omisión completa de
+  la opción. Corresponde revisar ese caso y el criterio de aceptación.
+
+
+  Comprobé el punto de entrada newPackage, su despacho desde la CLI, el
+  contrato, el parche, el oráculo y la preservación de la ayuda. En esta sesión
+  independiente, bun run cosa scope COSA-007 --head
+  b0400c810097059600e9c8a53c63d20612b56242, bun run cosa validate, bun run cosa
+  secrets, el comando CI del paquete y bun test terminaron con código 0; la
+  regresión informó 97 aprobadas, 0 fallidas. El árbol de trabajo quedó limpio.
+  No modifiqué archivos.
+
+
+  DICTAMEN: desfavorable
