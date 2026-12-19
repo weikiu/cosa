@@ -2,8 +2,10 @@
 // cosa freeze congela un paquete listo y, ante cualquier regla incumplida, no toca nada.
 // Revisado en COSA-008 r2: operación del control de versiones en curso y rutas literales.
 // Revisado en COSA-008 r3: un paquete ignorado no es un cambio para congelar.
+// Revisado en COSA-008 r4: lo comprobado es lo registrado (oráculo que escribe, hooks).
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
+import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { freezePackage } from "../../../tools/cosa/freeze";
 import { scope } from "../../../tools/cosa/scope";
@@ -118,6 +120,41 @@ describe("contract.herramienta.congelar", () => {
       expect({ name, ok: r.ok, lines: r.lines.length }).toEqual({ name, ok: false, lines: 1 });
       expect({ name, line: r.lines[0]!.startsWith(line) }).toEqual({ name, line: true });
       expect({ name, state: snapshot(root) }).toEqual({ name, state: before });
+    }
+  });
+
+  test("un oráculo que modifica el árbol de trabajo corta sin rama ni commit y dice qué cambió", () => {
+    const cases: [string, string, string][] = [
+      ["reescribe el paquete", "printf 'revision: 999\\n' > cosa/packages/V-7.yaml; exit 1", "cosa/packages/V-7.yaml"],
+      ["crea un archivo permitido", "printf x > tests/acceptance/ventas/snap.txt; exit 1", "tests/acceptance/ventas/snap.txt"],
+      ["cambia y borra", `printf x >> ${CONTRACT}; rm ${ORACLE}; exit 1`, `${CONTRACT}, ${ORACLE}`],
+      ["modifica y además pasa", `printf x >> ${CONTRACT}; exit 0`, CONTRACT],
+    ];
+    for (const [name, command, paths] of cases) {
+      const root = baseRepo();
+      plan(root, {}, command);
+      const { pending: _, ...before } = snapshot(root);
+      const r = freezePackage(root, "V-7");
+      const { pending: __, ...after } = snapshot(root);
+      expect({ name, r }).toEqual({ name, r: { ok: false, lines: [`FALLA  El oráculo paquete.V-7 modificó el árbol de trabajo: ${paths}`] } });
+      expect({ name, after }).toEqual({ name, after: before });
+    }
+  });
+
+  test("si un hook cambia lo registrado, no anuncia el congelamiento y nombra el commit", () => {
+    const hooks: [string, string, string][] = [
+      ["cambia un archivo comprobado", `printf x >> ${CONTRACT} && git add ${CONTRACT}`, CONTRACT],
+      ["agrega un archivo", "printf x > contracts/ventas/extra.md && git add contracts/ventas/extra.md", "contracts/ventas/extra.md"],
+    ];
+    for (const [name, script, paths] of hooks) {
+      const root = baseRepo();
+      plan(root);
+      put(root, ".git/hooks/pre-commit", `#!/bin/sh\n${script}\n`);
+      chmodSync(join(root, ".git/hooks/pre-commit"), 0o755);
+      const r = freezePackage(root, "V-7");
+      const head = git(root, "rev-parse", "HEAD");
+      expect({ name, ok: r.ok, lines: r.lines.length }).toEqual({ name, ok: false, lines: 1 });
+      expect({ name, line: r.lines[0] }).toEqual({ name, line: `FALLA  El commit ${head} no coincide con lo comprobado: ${paths}; revisalo antes de seguir` });
     }
   });
 

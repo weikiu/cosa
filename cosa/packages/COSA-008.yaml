@@ -23,8 +23,17 @@ id: COSA-008
 # contrato de r1 y r2 no exigía que el paquete estuviera entre los cambios. Suma esa regla
 # (un ignorado no es un cambio) y una postcondición: ok garantiza que el commit contiene
 # el paquete y los cambios comprobados. Base: el candidato de r2.
-revision: 3
-base_commit: 451047414f730b73d8a16e7cc8e2051d2bb2a375
+#
+# Revisión 4, aprobada por Edu: dictamen desfavorable a la revisión 3 (candidato 2ebfa49).
+# Un oráculo que reescribe el paquete al correr hacía que freeze registrara un contenido
+# que nunca comprobó: la postcondición de r3 comparaba rutas, no contenido. Antes de
+# congelar, el planificador hizo una pasada buscando dónde se separan lo comprobado y lo
+# registrado: solo el comando del oráculo y los hooks del control de versiones corren
+# entre ambos. El contrato fija la regla general (lo comprobado es lo registrado), una
+# regla 8 para el oráculo y una postcondición por contenido que cubre los hooks.
+# Base: el candidato de r3.
+revision: 4
+base_commit: 2ebfa496ff5eeca78e88127d8bfcc0bbaf5bc497
 goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
 domain: herramienta
 capability: herramienta.congelar_paquete
@@ -67,7 +76,7 @@ reuse:
 contract:
   input: Identificador de un paquete planificado en el árbol de trabajo
   output: "Rama cosa/<ID> con un commit de congelamiento sobre base_commit y tres líneas exactas"
-  errors: "Nueve reglas, evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
+  errors: "Diez reglas, más la postcondición por contenido tras el commit; evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
   effects: Crea la rama si no existe, pasa a ella, registra un commit y corre el comando del oráculo; no empuja
 setup:
   - bun install --frozen-lockfile
@@ -89,6 +98,8 @@ acceptance:
     - {situación: "texto que solo contiene <…>", resultado: "no es marcador"}
     - {situación: "sin paquete, estructura no conforme, base vieja, cambios fuera de freeze_allow (de HEAD), oráculo que ya pasa, rama ajena", resultado: "FALLA exacta, una línea y nada tocado"}
     - {situación: "fusión o cherry-pick en curso (cualquier operación a medio terminar)", resultado: "FALLA exacta, nada tocado y nunca un commit con dos padres"}
+    - {situación: "el oráculo agrega, borra o cambia archivos al correr (pase o falle)", resultado: "FALLA con las rutas, sin rama ni commit"}
+    - {situación: "un hook cambia o agrega archivos al registrar", resultado: "FALLA con el SHA y las rutas que difieren; nunca ok"}
     - {situación: "paquete ignorado (.git/info/exclude, .gitignore)", resultado: "FALLA exacta y nada tocado; ok nunca sin el paquete en el commit"}
     - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}
     - {situación: revisión 2 en la rama cosa/<ID>, resultado: "commit sobre el candidato anterior en la misma rama"}
