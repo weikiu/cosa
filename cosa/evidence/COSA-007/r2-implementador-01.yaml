@@ -1,0 +1,53 @@
+package: COSA-007
+revision: 2
+attempt: 1
+role: implementador
+model: gpt-6-luna
+session: ""
+base_commit: b0400c810097059600e9c8a53c63d20612b56242
+candidate_commit: be0b4c7b613060b05ed965102651645002f94f9b
+context_opened: []
+runtime:
+  name: fx
+  steps: 14
+  tool_calls: 14
+  error: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/new.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.nuevo:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 0.91
+tokens:
+  input: 112363
+  output: 1149
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  - Cambio: tools/cosa/new.ts ahora rechaza rutas editables vacías o compuestas
+  solo por espacios antes de comprobar el máximo permitido, sin escribir
+  archivos.
+
+  - Comprobaciones: bun install --frozen-lockfile terminó correctamente; las
+  pruebas solicitadas pasaron (7/7); bun run cosa validate y bun run cosa scope
+  COSA-007 terminaron con código 0. El diff muestra cambios solo en
+  tools/cosa/new.ts.
+
+  - Incógnita: ninguna.

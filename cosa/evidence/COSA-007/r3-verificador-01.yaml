@@ -1,0 +1,75 @@
+package: COSA-007
+revision: 3
+attempt: 1
+role: verificador
+model: gpt-6-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-poFgZG/candidato
+base_commit: be0b4c7b613060b05ed965102651645002f94f9b
+candidate_commit: e2e75ca1a5aed540336770b7ca9149349bbd022e
+context_opened: []
+runtime:
+  name: fx
+  steps: 22
+  tool_calls: 22
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-poFgZG/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-poFgZG/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/new.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-007-poFgZG/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.nuevo:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.nuevo,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  9ff6a0e1ed y revisión del parche por agente
+verdict: pendiente
+duration_minutes: 1.85
+tokens:
+  input: 143821
+  output: 2735
+cost_usd: null
+limits_reached: []
+next_decision: escalar
+summary: >-
+  En el candidato e2e75ca1a5aed540336770b7ca9149349bbd022e, el diff solo cambia
+  el análisis de opciones de cosa new. El oráculo ejecuta la CLI real; las
+  comprobaciones adicionales de opciones sin valor dieron código 1 y la salida
+  esperada. El checkout quedó limpio.
+
+
+  Controles repetidos, todos con salida 0: bun run cosa scope COSA-007 --head
+  e2e75ca1a5aed540336770b7ca9149349bbd022e, bun run cosa validate, bun run cosa
+  secrets y el comando CI del paquete. bun test también salió con 0: 98 pruebas
+  aprobadas, ninguna fallida.
+
+
+  Condición material sin cubrir: el contrato exige no escribir nada si ya existe
+  paquete.<ID> en cosa/checks.yaml. El caso de
+  tests/acceptance/herramienta/new.test.ts:131-144 comprueba un paquete y un
+  oráculo preexistentes, pero nunca prepara un check preexistente. La
+  implementación contiene una guarda para ese caso; falta comprobarla en el
+  oráculo. Pido revisar ese criterio antes de aprobar.
+
+
+  DICTAMEN: pendiente
