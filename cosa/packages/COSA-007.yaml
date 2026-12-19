@@ -1,0 +1,91 @@
+# Descubrimiento: hallazgo 1 de COSA-006 y pendiente 19 de docs/FASE-2.md; primera
+# mitad del pendiente 7 (cosa plan). `cosa find paquete borrador plantilla` no devuelve
+# ninguna capacidad que escriba archivos: descubrir es solo lectura y su contrato lo dice.
+# Leídos: manifests/herramienta.yaml, cosa/packages/TEMPLATE.yaml, el esquema de paquete,
+# tools/cosa/cli.ts (HELP y despacho), tools/cosa/model.ts (PATHS, loadManifests,
+# readYaml), el fixture de herramienta y el oráculo de la ayuda de COSA-002, que este
+# congelamiento revisa para sumar la línea de `cosa new`.
+#
+# Revisión 2, aprobada por Edu: el verificador dio dictamen desfavorable a la revisión 1
+# (candidato b0400c8): `--edit` sin valor llega como "" y newPackage crea el borrador con
+# una ruta editable vacía. El contrato suma ese error y aclara la carpeta del oráculo para
+# dominios con punto (cada punto pasa a "/"); el oráculo suma ambos casos. La base es el
+# candidato de la revisión 1: el implementador corrige sobre ese código, y la cadena
+# base → congelamiento 1 → candidato 1 → congelamiento 2 → candidato 2 queda en la rama.
+#
+# Revisión 3, aprobada por Edu: dictamen desfavorable a la revisión 2 (candidato be0b4c7).
+# `--edit --edit src/a.ts` crea write_allowlist: [--edit], porque la CLI toma siempre el
+# argumento siguiente como valor. La revisión 2 describía un caso y no la regla; esta fija
+# la regla: un valor que falta o empieza con -- no se consume. Base: el candidato de r2.
+id: COSA-007
+revision: 3
+base_commit: be0b4c7b613060b05ed965102651645002f94f9b
+goal: Que cosa new <ID> --capability <capacidad> --edit <ruta> arme el borrador de paquete, el esqueleto del oráculo y la entrada de checks con los valores mecánicos exactos del contrato
+domain: herramienta
+capability: herramienta.crear_paquete
+read_first:
+  - manifests/herramienta.yaml
+  - contracts/herramienta/crear_paquete.md
+  - tests/acceptance/herramienta/new.test.ts
+  - tests/acceptance/herramienta/impact-help.test.ts
+write_allowlist:
+  - tools/cosa/cli.ts
+work_test:
+  required: false
+  reason: El oráculo cubre el borrador completo, cada error sin efectos, la protección contra pisar archivos y la CLI con su ayuda.
+out_of_scope:
+  - congelar, validar el borrador, crear ramas o commitear (eso es cosa freeze, otro paquete)
+  - rechazar marcadores <…> en cosa validate
+  - completar reuse.searched con cosa find
+  - tools/cosa/model.ts, tools/cosa/vcs.ts y los demás comandos
+  - cambiar cómo leen sus opciones scope, run y verify; la regla de valores con -- aplica a cosa new
+  - tools/cosa/new.ts, que ya rechaza rutas vacías desde la revisión 2
+reuse:
+  decision: crear
+  searched:
+    terms: [paquete, borrador, plantilla]
+    domains: [pedidos, pedidos.cotizacion, pedidos.confirmacion, promociones, herramienta]
+  candidates:
+    - capability: herramienta.descubrir
+      verdict: descartar
+      reason: Su contrato es de solo lectura; crear archivos cambiaría sus efectos y permisos
+    - capability: herramienta.validar_estructura
+      verdict: descartar
+      reason: Valida lo que existe; no genera archivos
+  note: "Capacidad pública nueva herramienta.crear_paquete en manifests/herramienta.yaml (entrypoint tools/cosa/new.ts, contrato contracts/herramienta/crear_paquete.md, checks [contract.herramienta.nuevo], sin dependencias). newPackage usa loadManifests y readYaml de model.ts, gitVcs(root).resolve('HEAD') de vcs.ts, stringify de yaml para el paquete y appendFileSync para checks.yaml. En cli.ts: case new con option('--capability') y --edit repetible, y la línea de ayuda exacta del oráculo."
+contract:
+  input: Identificador de paquete, capacidad existente y entre una y editable_paths_max rutas editables
+  output: "Tres archivos (paquete, oráculo con test.todo y entrada paquete.<ID> al final de checks.yaml) y cuatro líneas exactas"
+  errors: "Seis condiciones, evaluadas en orden; cada una con su línea FALLA y sin escribir nada"
+  effects: Escribe solo esos tres archivos en el árbol de trabajo; no commitea ni cambia de rama
+setup:
+  - bun install --frozen-lockfile
+preserve:
+  - Todos los comandos existentes se comportan igual
+  - La ayuda cambia solo en las dos líneas de cosa new, según el oráculo revisado
+  - Usa el control de versiones solo a través de la interfaz Vcs
+allowed_operations:
+  - leer los archivos de read_first y de write_allowlist, y tools/cosa/model.ts y tools/cosa/vcs.ts
+  - leer tools/cosa/new.ts sin editarlo
+  - editar tools/cosa/cli.ts
+  - ejecutar los comandos de acceptance.commands
+acceptance:
+  oracle:
+    check: contract.herramienta.nuevo
+  cases:
+    - {situación: entrada válida, resultado: "tres archivos con los valores mecánicos exactos y cuatro líneas"}
+    - {situación: id inválido, capacidad inexistente, sin rutas, ruta vacía o demasiadas, resultado: "FALLA exacta y nada escrito"}
+    - {situación: --edit sin valor en la CLI, resultado: "FALLA  Ruta editable vacía en --edit, código 1 y nada escrito"}
+    - {situación: "--edit seguido de otra opción (--edit --edit x, --edit --capability C)", resultado: "FALLA  Ruta editable vacía en --edit, código 1 y nada escrito"}
+    - {situación: "--capability sin valor o seguido de otra opción", resultado: "uso, código 1 y nada escrito"}
+    - {situación: dominio con punto (ventas.caja), resultado: "oráculo en tests/acceptance/ventas/caja/"}
+    - {situación: paquete, oráculo o check existentes, resultado: "FALLA exacta y nada pisado"}
+    - {situación: CLI, resultado: "0 al crear, 1 al fallar, uso sin --capability"}
+    - {situación: cosa help, resultado: "incluye las dos líneas de cosa new después de impact"}
+  ci_checks: [scope, manifests, contract.herramienta.nuevo, contract.herramienta.impacto.ayuda, regression, security]
+  commands:
+    local: bun test tests/acceptance/herramienta/new.test.ts tests/acceptance/herramienta/impact-help.test.ts
+    ci: bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun test && bun run cosa scope COSA-007
+deliver: [parche, comprobaciones ejecutadas, resultados, límites alcanzados]
+budgets: economico@1
+stop_if: [contrato contradictorio, ruta adicional, dependencia no autorizada, límite agotado]

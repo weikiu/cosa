@@ -74,3 +74,7 @@ checks:
     kind: acceptance
     command: bun test tests/acceptance/herramienta/scope-principal-base.test.ts
     paths: [tests/acceptance/herramienta/scope-principal-base.test.ts, tests/acceptance/herramienta/fixture.ts]
+  contract.herramienta.nuevo:
+    kind: acceptance
+    command: bun test tests/acceptance/herramienta/new.test.ts
+    paths: [tests/acceptance/herramienta/new.test.ts, tests/acceptance/herramienta/fixture.ts]

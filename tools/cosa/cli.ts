@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { context, find, tree } from "./discover";
 import { impact } from "./impact";
+import { newPackage } from "./new";
 import type { Result } from "./model";
 import { scope, scopePrincipal } from "./scope";
 import { run } from "./run";
@@ -17,6 +18,8 @@ const HELP = `cosa — herramienta de la semilla COSA v0.1
   cosa find <términos>            Candidatos a reutilizar antes de crear una capacidad
   cosa context <paquete|capacidad> Qué leer, en qué orden y cuánto pesa frente al presupuesto
   cosa impact <capacidad>         Consumidores directos y transitivos de una capacidad
+  cosa new <ID> --capability <capacidad> --edit <ruta>
+                                  Borrador de paquete, oráculo y check para planificar
   cosa validate                   Control "Estructura": esquemas, referencias, cruces y ciclos
   cosa scope <paquete> [--head R] Control "Alcance": parche dentro de write_allowlist
   cosa secrets                    Control "Seguridad" mínimo: secretos evidentes
@@ -29,6 +32,37 @@ function option(name: string): string | undefined {
   const i = args.indexOf(name);
   if (i < 0) return undefined;
   return args.splice(i, 2)[1];
+}
+function options(name: string): string[] {
+  const values: string[] = [];
+  for (let i = args.indexOf(name); i >= 0; i = args.indexOf(name)) values.push(args.splice(i, 2)[1] ?? "");
+  return values;
+}
+/** `new` trata otra opción como ausencia de valor y no la consume. */
+function newOption(name: string): string | undefined {
+  const i = args.indexOf(name);
+  if (i < 0) return undefined;
+  const value = args[i + 1];
+  if (value === undefined || value.startsWith("--")) {
+    args.splice(i, 1);
+    return undefined;
+  }
+  args.splice(i, 2);
+  return value;
+}
+function newOptions(name: string): string[] {
+  const values: string[] = [];
+  for (let i = args.indexOf(name); i >= 0; i = args.indexOf(name)) {
+    const value = args[i + 1];
+    if (value === undefined || value.startsWith("--")) {
+      args.splice(i, 1);
+      values.push("");
+    } else {
+      args.splice(i, 2);
+      values.push(value);
+    }
+  }
+  return values;
 }
 function flag(name: string): boolean {
   const i = args.indexOf(name);
@@ -45,6 +79,16 @@ switch (cmd) {
   case "tree": finish(tree(root));
   case "find": finish(find(root, args));
   case "impact": finish(args[0] ? impact(root, args[0]) : { ok: false, lines: ["Uso: cosa impact <capacidad>"] });
+  case "new": {
+    const id = args.shift();
+    const capability = newOption("--capability");
+    const edits = newOptions("--edit");
+    if (!id || !capability) {
+      console.log("Uso: cosa new <ID> --capability <capacidad> --edit <ruta> [--edit <ruta>…]");
+      process.exit(1);
+    }
+    finish(newPackage(root, id, { capability, edits }));
+  }
   case "context": finish(args[0] ? context(root, args[0]) : { ok: false, lines: ["Uso: cosa context <paquete|capacidad>"] });
   case "secrets": finish(secrets(root));
   case "scope": {

@@ -54,3 +54,10 @@ capabilities:
     contract: contracts/herramienta/verificar_candidato.md
     checks: [contract.herramienta.verificar]
     dependencies: []
+  - id: herramienta.crear_paquete
+    summary: Crea un borrador de paquete, su oráculo y su check
+    visibility: public
+    entrypoint: tools/cosa/new.ts
+    contract: contracts/herramienta/crear_paquete.md
+    checks: [contract.herramienta.nuevo]
+    dependencies: []
