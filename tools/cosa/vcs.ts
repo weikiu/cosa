@@ -3,6 +3,8 @@
 // saber qué rutas cambiaron entre dos revisiones y leer un archivo en una revisión.
 // Cualquier sistema que las ofrezca sirve; `gitVcs` es la implementación incluida.
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 export interface Vcs {
   /** Identificador inmutable de la revisión a la que apunta `ref`, o undefined si no existe. */
@@ -31,6 +33,8 @@ export interface FreezeVcs extends Vcs {
   currentBranch(): string | undefined;
   branchExists(branch: string): boolean;
   createAndSwitchBranch(branch: string): boolean;
+  /** Hay una operación a medio terminar o archivos sin resolver. */
+  hasOperationInProgress(): boolean;
   /** Rutas con cambios respecto de HEAD, incluidas las que no tienen seguimiento. */
   pendingPaths(): string[] | undefined;
 }
@@ -41,6 +45,7 @@ export function gitVcs(root: string): FreezeVcs {
     return { ok: r.status === 0, out: r.stdout ?? "" };
   };
   const lines = (s: string) => s.split("\n").filter(Boolean);
+  const nulFields = (s: string) => s.split("\0").filter(Boolean);
   return {
     resolve(ref) {
       const r = git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
@@ -52,8 +57,11 @@ export function gitVcs(root: string): FreezeVcs {
     },
     changedPaths(from, to) {
       const paths = new Set<string>();
-      for (const row of lines(git(["diff", "--name-status", "-M", from, to]).out)) {
-        row.split("\t").slice(1).forEach((p) => paths.add(p));
+      const fields = nulFields(git(["diff", "--name-status", "-M", "-z", from, to]).out);
+      for (let i = 0; i < fields.length;) {
+        const status = fields[i++]!;
+        paths.add(fields[i++]!);
+        if (status.startsWith("R") || status.startsWith("C")) paths.add(fields[i++]!);
       }
       return [...paths].sort();
     },
@@ -62,8 +70,8 @@ export function gitVcs(root: string): FreezeVcs {
       return r.ok ? r.out : undefined;
     },
     trackedFiles() {
-      const r = git(["ls-files"]);
-      return r.ok && r.out.trim() ? lines(r.out) : undefined;
+      const r = git(["ls-files", "-z"]);
+      return r.ok && r.out ? nulFields(r.out) : undefined;
     },
     isClean(dir) {
       const r = dir ? git(["-C", dir, "status", "--porcelain"]) : git(["status", "--porcelain"]);
@@ -83,6 +91,14 @@ export function gitVcs(root: string): FreezeVcs {
     },
     createAndSwitchBranch(branch) {
       return git(["switch", "-c", branch]).ok;
+    },
+    hasOperationInProgress() {
+      // Git resuelve estos marcadores en el directorio del worktree actual.
+      const markers = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "BISECT_START"];
+      const dir = git(["rev-parse", "--absolute-git-dir"]);
+      if (!dir.ok || markers.some((marker) => existsSync(join(dir.out.replace(/\n$/, ""), marker)))) return true;
+      const unmerged = git(["ls-files", "--unmerged", "-z"]);
+      return !unmerged.ok || unmerged.out !== "";
     },
     pendingPaths() {
       const diff = git(["diff", "--name-only", "--no-renames", "-z", "HEAD", "--"]);

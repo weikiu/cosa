@@ -36,6 +36,10 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
     return fail("base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base");
   }
 
+  if (vcs.hasOperationInProgress()) {
+    return fail("Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar");
+  }
+
   const policyText = vcs.readAt(head, PATHS.policy);
   const pending = vcs.pendingPaths();
   if (policyText === undefined || !pending) return fail("No se pudo comprobar freeze_allow en HEAD");
