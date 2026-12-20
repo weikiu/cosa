@@ -1,0 +1,83 @@
+package: COSA-010
+revision: 1
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-010-peZOgB/candidato
+base_commit: 9c544383da2ba65e630c4125c07318b3817dae47
+candidate_commit: 79aac45241ab7a462c4edacbdd54e3deea50fbf5
+context_opened: []
+runtime:
+  name: fx
+  steps: 26
+  tool_calls: 26
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-010-peZOgB/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-010-peZOgB/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/COSA-010.test.ts
+  - bun test tests/acceptance/herramienta/verify.test.ts
+  - bun test tests/acceptance/herramienta/verify-sin-ci.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-010-peZOgB/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-010:
+    result: aprobado
+  contract.herramienta.verificar:
+    result: aprobado
+  contract.herramienta.verificar.sin_ci:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, paquete.COSA-010,
+  contract.herramienta.verificar, contract.herramienta.verificar.sin_ci,
+  regression, security con la herramienta de 030d2dbf56 y revisión del parche
+  por agente
+verdict: favorable
+duration_minutes: 1.95
+tokens:
+  input: 156518
+  output: 2582
+cost_usd: null
+limits_reached: []
+next_decision: integrar
+summary: >-
+  COSA-010, revisión 1 — verificación independiente del candidato
+  79aac45241ab7a462c4edacbdd54e3deea50fbf5 contra el congelamiento
+  030d2dbf560735c6225bb6c1dd7a1ebf43249258.
+
+
+  El oráculo llama al punto de entrada público verify() y comprueba la
+  instrucción que recibe el runner. El parche reemplaza una sola línea por el
+  criterio textual del contrato. El resto del prompt se conserva línea por
+  línea, incluida la lista ordenada de controles, la regla sobre CI y la línea
+  DICTAMEN. parseVerdict y los códigos de salida no cambian.
+
+
+  Repetí los controles de alcance, estructura y seguridad, la comprobación de
+  tipos y bun test: 126 pruebas aprobadas, 0 fallidas. Una prueba adicional en
+  un repositorio temporal confirmó que una respuesta con «Bordes no materiales»
+  conserva el dictamen favorable, que una falla del runtime deja el dictamen
+  pendiente y que la verificación usa y elimina un checkout limpio sin tocar la
+  edición local del repositorio de prueba.
+
+
+  No encontré defectos materiales ni bordes no materiales que reportar. El
+  checkout del candidato quedó intacto.
+
+
+  DICTAMEN: favorable
