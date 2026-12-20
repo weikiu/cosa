@@ -5,9 +5,10 @@
 // Revisado en COSA-008 r4: lo comprobado es lo registrado (oráculo que escribe, hooks).
 // Revisado en COSA-008 r5: el commit no ejecuta hooks; la entrada incluye su tipo.
 // Revisado en COSA-008 r6: el oráculo no mueve HEAD ni la rama; las rutas no siguen enlaces.
+// Revisado en COSA-008 r7: tras el oráculo se recomprueba todo el estado del control de versiones; el paquete es un archivo regular.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freezePackage } from "../../../tools/cosa/freeze";
@@ -114,6 +115,13 @@ describe("contract.herramienta.congelar", () => {
         "FALLA  El oráculo paquete.V-7 ya pasa: no exige ningún cambio"],
       ["rama ajena", (root) => { git(root, "branch", "cosa/V-7"); plan(root); },
         "FALLA  La rama cosa/V-7 ya existe y no es la actual"],
+      ["paquete que es un enlace a un YAML válido ignorado", (root) => {
+        plan(root);
+        put(root, ".git/info/exclude", "fuera/\n");
+        put(root, "fuera/V-7.yaml", readFileSync(join(root, PKG), "utf8"));
+        rmSync(join(root, PKG));
+        symlinkSync(join(root, "fuera/V-7.yaml"), join(root, PKG));
+      }, "FALLA  cosa/packages/V-7.yaml no es un archivo regular"],
     ];
     for (const [name, setup, line] of cases) {
       const root = baseRepo();
@@ -152,13 +160,17 @@ describe("contract.herramienta.congelar", () => {
     }
   });
 
-  test("un oráculo que mueve HEAD o cambia de rama corta sin crear la rama ni registrar el congelamiento", () => {
-    const line = "FALLA  El oráculo paquete.V-7 cambió la revisión o la rama actual: revisalo antes de congelar";
+  test("un oráculo que mueve HEAD, cambia de rama o deja una operación en curso corta sin crear la rama ni registrar el congelamiento", () => {
+    const line = "FALLA  El oráculo paquete.V-7 cambió el estado del control de versiones: revisalo antes de congelar";
     const cases: [string, string, string][] = [
       ["commit vacío y falla", "git commit -q --allow-empty -m del-oraculo; exit 1", "del-oraculo"],
       ["commit vacío y pasa", "git commit -q --allow-empty -m del-oraculo; exit 0", "del-oraculo"],
       ["registra los cambios y falla", "git add -A && git commit -q -m del-oraculo; exit 1", "del-oraculo"],
       ["cambia de rama y falla", "git switch -q -c otra; exit 1", "base"],
+      // Una fusión con un commit vacío: ni HEAD ni las entradas cambian, pero queda en curso.
+      ["deja una fusión abierta",
+        "git update-ref refs/heads/otra $(git commit-tree -p HEAD -m vacio 'HEAD^{tree}') && git merge -q --no-ff --no-commit otra; exit 1",
+        "base"],
     ];
     for (const [name, command, subject] of cases) {
       const root = baseRepo();

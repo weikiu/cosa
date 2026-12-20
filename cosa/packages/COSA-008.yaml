@@ -48,8 +48,16 @@ id: COSA-008
 # un enlace se leía siguiendo el enlace. Dos reglas generales: el estado comprobado incluye
 # la revisión y la rama actual, y ninguna ruta se lee siguiendo enlaces en ningún tramo.
 # Base: el candidato de r5.
-revision: 6
-base_commit: fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544
+#
+# Revisión 7, aprobada por Edu: dictamen desfavorable a la revisión 6 (candidato a7959d9).
+# Un oráculo que deja una fusión abierta con un commit vacío no movía HEAD ni las
+# entradas, y freeze registraba un commit con dos padres; y un paquete que es un enlace a
+# un YAML ignorado se validaba por su destino pero se registraba solo el enlace. En vez de
+# otro caso: tras el oráculo se recomprueba todo el estado del control de versiones de las
+# reglas 4 y 5 (HEAD, rama, operación en curso), y el paquete tiene que ser un archivo
+# regular, leído de la misma entrada que se registra. Base: el candidato de r6.
+revision: 7
+base_commit: a7959d91f7db9721451fdb0144d5854f24de7df2
 goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
 domain: herramienta
 capability: herramienta.congelar_paquete
@@ -118,7 +126,8 @@ acceptance:
     - {situación: "el oráculo agrega, borra o cambia archivos al correr (pase o falle)", resultado: "FALLA con las rutas, sin rama ni commit"}
     - {situación: "hooks pre-commit, prepare-commit-msg o commit-msg, en .git/hooks o en core.hooksPath", resultado: "no corren; el commit tiene las entradas comprobadas y el mensaje exacto"}
     - {situación: "el oráculo cambia un archivo por un enlace con el mismo texto o le agrega permiso de ejecución", resultado: "FALLA de la regla 8 con la ruta"}
-    - {situación: "el oráculo crea un commit (vacío o no) o cambia de rama, pase o falle", resultado: "FALLA de la regla 8 por revisión o rama, sin crear cosa/<ID> ni registrar el congelamiento"}
+    - {situación: "el oráculo crea un commit (vacío o no), cambia de rama o deja una fusión abierta, pase o falle", resultado: "FALLA de la regla 8 por el estado del control de versiones, sin crear cosa/<ID> ni registrar el congelamiento"}
+    - {situación: "el paquete es un enlace, aunque apunte a un YAML válido", resultado: "FALLA de la regla 1: no es un archivo regular, nada tocado"}
     - {situación: "una carpeta cambiada por un enlace, antes o durante el oráculo", resultado: "se lee sin seguir el enlace: congela el enlace y el borrado, o FALLA de la regla 8 con ambas rutas"}
     - {situación: "paquete ignorado (.git/info/exclude, .gitignore)", resultado: "FALLA exacta y nada tocado; ok nunca sin el paquete en el commit"}
     - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}

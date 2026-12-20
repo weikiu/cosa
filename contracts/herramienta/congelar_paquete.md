@@ -14,14 +14,14 @@ Se evalúan en este orden y la primera que no se cumple corta con `ok` falso y u
 
 | # | Regla | Línea si no se cumple |
 |---|---|---|
-| 1 | Existe `cosa/packages/<id>.yaml` en el árbol de trabajo | `FALLA  No existe cosa/packages/<id>.yaml` |
+| 1 | Existe `cosa/packages/<id>.yaml` en el árbol de trabajo y es un **archivo regular**, leído sin seguir enlaces (regla de **Rutas**). Todo lo que `freeze` lee del paquete sale de esa misma entrada, la que se registra | Si no existe: `FALLA  No existe cosa/packages/<id>.yaml`. Si existe pero no es un archivo regular (por ejemplo, un enlace): `FALLA  cosa/packages/<id>.yaml no es un archivo regular` |
 | 2 | Ningún valor del paquete es un marcador | `FALLA  Quedan campos sin completar: <rutas>` |
 | 3 | `cosa validate` no informa errores | `FALLA  La estructura no es conforme (<n> error(es)): corré cosa validate` |
 | 4 | `base_commit` del paquete es la revisión actual (`HEAD`) | `FALLA  base_commit no es HEAD: el congelamiento tiene que ser el primer commit después de la base` |
 | 5 | No hay una operación del control de versiones a medio terminar (en git: fusión, rebase, cherry-pick o revert en curso, o archivos sin resolver) | `FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar` |
 | 6 | `cosa/packages/<id>.yaml` está entre los cambios sin registrar (un archivo ignorado por el control de versiones no cuenta: no entraría al commit) | `FALLA  cosa/packages/<id>.yaml no tiene cambios para congelar` |
 | 7 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
-| 8 | Correr el oráculo (`acceptance.oracle.check`) no cambia el estado comprobado: ni la revisión actual (`HEAD`) ni la rama actual, ni los cambios sin registrar (mismas rutas y mismas entradas, tipo y contenido, antes y después). Se comprueba primero la revisión y la rama | Si cambió `HEAD` o la rama: `FALLA  El oráculo <check> cambió la revisión o la rama actual: revisalo antes de congelar`. Si no, y cambiaron entradas: `FALLA  El oráculo <check> modificó el árbol de trabajo: <rutas>` |
+| 8 | Correr el oráculo (`acceptance.oracle.check`) no cambia el estado comprobado. Después del oráculo se comprueba de nuevo **todo el estado del control de versiones** que verifican las reglas 4 y 5: la revisión actual (`HEAD`), la rama actual y que no haya ninguna operación en curso; y después, los cambios sin registrar (mismas rutas y mismas entradas, tipo y contenido, antes y después), que cubren las reglas 6 y 7 | Si cambió `HEAD`, la rama, o quedó una operación en curso: `FALLA  El oráculo <check> cambió el estado del control de versiones: revisalo antes de congelar`. Si no, y cambiaron entradas: `FALLA  El oráculo <check> modificó el árbol de trabajo: <rutas>` |
 | 9 | El oráculo **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
 | 10 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
 
