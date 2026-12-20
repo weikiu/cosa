@@ -9,7 +9,9 @@ function differingPaths(expected: FileSnapshot, actual: FileSnapshot): string[] 
     if (!expected.has(path) || !actual.has(path)) return true;
     const before = expected.get(path);
     const after = actual.get(path);
-    return before === undefined || after === undefined ? before !== after : !before.equals(after);
+    return before === undefined || after === undefined
+      ? before !== after
+      : before.mode !== after.mode || !before.content.equals(after.content);
   }).sort();
 }
 
@@ -73,7 +75,8 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   if (current !== branch && vcs.branchExists(branch)) return fail(`La rama ${branch} ya existe y no es la actual`);
 
   if (current !== branch && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
-  const commit = vcs.commitAll(`${id} r${pkg.revision}: congelar paquete, contrato y oráculo`);
+  const message = `${id} r${pkg.revision}: congelar paquete, contrato y oráculo`;
+  const commit = vcs.commitFreeze(message);
   const failedCommit = () => fail(`No se pudo registrar el congelamiento de ${id}`);
   if (!commit || commit === head || vcs.resolve(`${commit}^1`) !== head || vcs.resolve(`${commit}^2`)) {
     return failedCommit();
@@ -81,8 +84,9 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   const recorded = vcs.recordedSnapshot(head, commit);
   if (!recorded) return failedCommit();
   const commitChanges = differingPaths(pending, recorded);
-  if (commitChanges.length) {
-    return fail(`El commit ${commit} no coincide con lo comprobado: ${commitChanges.join(", ")}; revisalo antes de seguir`);
+  if (commitChanges.length || vcs.recordedMessage(commit) !== `${message}\n`) {
+    const differences = commitChanges.join(", ") || "mensaje";
+    return fail(`El commit ${commit} no coincide con lo comprobado: ${differences}; revisalo antes de seguir`);
   }
   if (recorded.get(pkgPath) === undefined || !vcs.isClean()) return failedCommit();
   return { ok: true, lines: [

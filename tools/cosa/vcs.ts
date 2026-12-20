@@ -28,8 +28,12 @@ export interface Vcs {
   dispose(dir: string): void;
 }
 
-/** Contenido binario por ruta cambiada; undefined representa un borrado. */
-export type FileSnapshot = ReadonlyMap<string, Buffer | undefined>;
+type FileEntry = { mode: "100644" | "100755" | "120000"; content: Buffer };
+/** Tipo y contenido binario por ruta cambiada; undefined representa un borrado. */
+export type FileSnapshot = ReadonlyMap<string, FileEntry | undefined>;
+
+// Solo para los pasos de congelamiento que pueden disparar hooks.
+const withoutHooks = ["-c", "core.hooksPath=/dev/null"];
 
 /** Operaciones adicionales para congelar un paquete, sin exigirlas a los demás consumidores. */
 export interface FreezeVcs extends Vcs {
@@ -42,6 +46,8 @@ export interface FreezeVcs extends Vcs {
   pendingPaths(): string[] | undefined;
   pendingSnapshot(): FileSnapshot | undefined;
   recordedSnapshot(from: string, to: string): FileSnapshot | undefined;
+  commitFreeze(message: string): string | undefined;
+  recordedMessage(commit: string): string | undefined;
 }
 
 export function gitVcs(root: string): FreezeVcs {
@@ -95,7 +101,17 @@ export function gitVcs(root: string): FreezeVcs {
       return git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).ok;
     },
     createAndSwitchBranch(branch) {
-      return git(["switch", "-c", branch]).ok;
+      return git([...withoutHooks, "switch", "-c", branch]).ok;
+    },
+    commitFreeze(message) {
+      if (!git([...withoutHooks, "add", "-A"]).ok) return undefined;
+      if (!git([...withoutHooks, "commit", "-q", "--cleanup=verbatim", "-m", message]).ok) return undefined;
+      return this.resolve("HEAD");
+    },
+    recordedMessage(commit) {
+      const raw = git(["cat-file", "commit", commit]);
+      const start = raw.out.indexOf("\n\n");
+      return raw.ok && start !== -1 ? raw.out.slice(start + 2) : undefined;
     },
     hasOperationInProgress() {
       // Git resuelve estos marcadores en el directorio del worktree actual.
@@ -114,13 +130,13 @@ export function gitVcs(root: string): FreezeVcs {
     pendingSnapshot() {
       const paths = this.pendingPaths();
       if (!paths) return undefined;
-      const snapshot = new Map<string, Buffer | undefined>();
+      const snapshot = new Map<string, FileEntry | undefined>();
       for (const path of paths) {
         const file = join(root, path);
         try {
           const stat = lstatSync(file);
-          if (stat.isSymbolicLink()) snapshot.set(path, readlinkSync(file, { encoding: "buffer" }));
-          else if (stat.isFile()) snapshot.set(path, readFileSync(file));
+          if (stat.isSymbolicLink()) snapshot.set(path, { mode: "120000", content: readlinkSync(file, { encoding: "buffer" }) });
+          else if (stat.isFile()) snapshot.set(path, { mode: stat.mode & 0o100 ? "100755" : "100644", content: readFileSync(file) });
           else if (stat.isDirectory() && !path.endsWith("/")) snapshot.set(path, undefined);
           else return undefined;
         } catch (error) {
@@ -132,18 +148,20 @@ export function gitVcs(root: string): FreezeVcs {
       return snapshot;
     },
     recordedSnapshot(from, to) {
-      const diff = git(["diff", "--name-status", "--no-renames", "-z", from, to, "--"]);
+      const diff = git(["diff", "--raw", "--no-abbrev", "--no-renames", "-z", from, to, "--"]);
       if (!diff.ok) return undefined;
       const fields = nulFields(diff.out);
-      const snapshot = new Map<string, Buffer | undefined>();
+      const snapshot = new Map<string, FileEntry | undefined>();
       for (let i = 0; i < fields.length; i += 2) {
-        const status = fields[i]!;
+        // --raw entrega un encabezado con modos y objetos, seguido de la ruta literal.
+        const [, mode, , object] = fields[i]!.split(" ");
         const path = fields[i + 1]!;
-        if (status === "D") snapshot.set(path, undefined);
+        if (mode === "000000") snapshot.set(path, undefined);
         else {
-          const blob = spawnSync("git", ["cat-file", "blob", `${to}:${path}`], { cwd: root, maxBuffer: Infinity });
+          if (mode !== "100644" && mode !== "100755" && mode !== "120000") return undefined;
+          const blob = spawnSync("git", ["cat-file", "blob", object!], { cwd: root, maxBuffer: Infinity });
           if (blob.status !== 0) return undefined;
-          snapshot.set(path, blob.stdout);
+          snapshot.set(path, { mode, content: blob.stdout });
         }
       }
       return snapshot;
