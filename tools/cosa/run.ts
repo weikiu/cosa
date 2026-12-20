@@ -3,9 +3,9 @@
 // los límites de intentos y tiempo del perfil de presupuesto.
 import { controlsSummary, environment, readEvidence, runControls, writeEvidence, type ControlResult } from "./controls";
 import { PATHS, isFile, readYaml, type Package, type Profile, type Result } from "./model";
-import { fxRunner, type Runner } from "./runner";
+import { fxRunner, type FailureKind, type Runner } from "./runner";
 import { scope } from "./scope";
-import { gitVcs, type Vcs } from "./vcs";
+import { gitVcs, type RunVcs, type Vcs } from "./vcs";
 
 export interface RunOptions {
   model?: string;
@@ -36,6 +36,19 @@ function implementerPrompt(pkg: Package, failures: ControlResult[]): string {
     "Este es un intento de REPARACIÓN. Tu parche anterior ya está registrado en el árbol de trabajo.",
     "Corregí solo lo necesario para que estos controles aprueben, sin ampliar el alcance:", "", evidence,
   ].join("\n");
+}
+
+function interruption(kind: FailureKind, runtime: string, id: string): [reason: string, action: string] | undefined {
+  switch (kind) {
+    case "cuota": return [`el proveedor de ${runtime} alcanzó su límite de uso`, `Volvé a correr cosa run ${id} cuando se renueve la cuota.`];
+    case "autenticacion": return [`el proveedor de ${runtime} rechazó las credenciales`, `Revisá el inicio de sesión de ${runtime} y volvé a correr cosa run ${id}.`];
+    case "red": return [`no se pudo conectar con el proveedor de ${runtime}`, `Revisá la conexión y volvé a correr cosa run ${id}.`];
+    case "proveedor": return [`el proveedor de ${runtime} falló`, `Volvé a correr cosa run ${id} más tarde.`];
+  }
+}
+
+function canStash(vcs: Vcs): vcs is RunVcs {
+  return "stashInterruption" in vcs && typeof vcs.stashInterruption === "function";
 }
 
 export function run(root: string, id: string | undefined, opts: RunOptions = {}): RunResult {
@@ -72,15 +85,35 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
 
   while (attempt < profile.attempts_max) {
     if (spentMs >= budgetMs) return stop("escalar", `ESCALAR: se agotó el tiempo del perfil (${profile.minutes_max} min).`);
-    attempt++;
-    say(`\nIntento ${attempt}/${profile.attempts_max}${failures.length ? " (reparación)" : ""}`);
+    say(`\nIntento ${attempt + 1}/${profile.attempts_max}${failures.length ? " (reparación)" : ""}`);
 
     const agent = runner.run({ cwd: root, prompt: implementerPrompt(pkg, failures), model: opts.model, timeoutMs: budgetMs - spentMs });
+    const failure = agent.ok ? undefined : agent.failure;
+    const detail = agent.ok ? null : failure?.detail ?? agent.error ?? null;
     const changed = !vcs.isClean();
+    const cut = failure && interruption(failure.kind, runner.name, pkg.id);
+    if (cut) {
+      const [reason, action] = cut;
+      say(`INTERRUMPIDO: ${reason} (${failure.detail})`);
+      if (changed) {
+        const message = `cosa ${pkg.id} r${pkg.revision} intento interrumpido (${failure.kind})`;
+        const saved = canStash(vcs) ? vcs.stashInterruption(message) : { error: "el control de versiones no admite stash" };
+        if ("error" in saved) {
+          say(`  no se pudo guardar los cambios en un stash (${saved.error}): el árbol quedó como lo dejó el agente`);
+        } else {
+          const stored = `  cambios del intento guardados en stash@{0} (${message})`;
+          say(saved.clean
+            ? `${stored}; recuperalos con git stash apply --index stash@{0}`
+            : `${stored}, pero el árbol no quedó limpio: revisalo antes de volver a correr cosa run ${pkg.id}`);
+        }
+      }
+      return stop("bloqueado", `El intento no cuenta. ${action}`);
+    }
     if (!agent.ok && !changed) {
       // El runtime no llegó a trabajar: no es un intento del implementador.
-      return stop("bloqueado", `El runtime "${runner.name}" falló sin producir cambios: ${agent.error ?? "error desconocido"}`);
+      return stop("bloqueado", `El runtime "${runner.name}" falló sin producir cambios: ${detail ?? "error desconocido"}`);
     }
+    attempt++;
     const candidate = changed ? vcs.commitAll(`${pkg.id}: intento ${attempt} del implementador`) : vcs.resolve("HEAD")!;
     say(`  candidato ${candidate.slice(0, 10)}${changed ? "" : " (sin cambios)"}`);
 
@@ -102,7 +135,9 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
       package: pkg.id, revision: pkg.revision, attempt, role: "implementador",
       model: agent.model, session: agent.session,
       base_commit: pkg.base_commit, candidate_commit: candidate,
-      context_opened: [], runtime: { name: runner.name, steps: agent.steps, tool_calls: agent.toolCalls, error: agent.error ?? null },
+      context_opened: [], runtime: {
+        name: runner.name, steps: agent.steps, tool_calls: agent.toolCalls, error: detail, failure: failure?.kind ?? null,
+      },
       commands: controls.map((c) => c.command), environment: environment(),
       controls: controlsSummary(controls),
       duration_minutes: Math.round(durationMs / 600) / 100,

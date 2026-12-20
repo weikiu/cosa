@@ -124,10 +124,15 @@ export interface FreezeVcs extends Vcs {
   recordedMessage(commit: string): string | undefined;
 }
 
-export function gitVcs(root: string): FreezeVcs {
+/** Operación adicional para guardar un intento interrumpido. */
+export interface RunVcs extends Vcs {
+  stashInterruption(message: string): { clean: boolean } | { error: string };
+}
+
+export function gitVcs(root: string): FreezeVcs & RunVcs {
   const git = (args: string[]) => {
     const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    return { ok: r.status === 0, out: r.stdout ?? "" };
+    return { ok: r.status === 0, status: r.status, out: r.stdout ?? "", error: r.stderr?.trim() || r.error?.message };
   };
   const lines = (s: string) => s.split("\n").filter(Boolean);
   const nulFields = (s: string) => s.split("\0").filter(Boolean);
@@ -166,6 +171,26 @@ export function gitVcs(root: string): FreezeVcs {
       git(["add", "-A"]);
       git(["commit", "-q", "-m", message]);
       return git(["rev-parse", "HEAD"]).out.trim();
+    },
+    stashInterruption(message) {
+      // El stash guarda el índice completo, incluso con un pathspec. No puede
+      // proteger .cosa/ si el intento dejó cambios indexados ahí.
+      const staged = git(["diff", "--cached", "--quiet", "HEAD", "--", ".cosa"]);
+      if (!staged.ok) return { error: staged.error || "hay cambios indexados en .cosa/" };
+      const ignored = git(["check-ignore", "--quiet", "--no-index", "--", ".cosa/"]);
+      if (!ignored.ok && ignored.status !== 1) return { error: ignored.error || "no se pudo comprobar si .cosa/ está ignorado" };
+      if (ignored.ok) {
+        const tracked = git(["diff", "--quiet", "--", ".cosa"]);
+        if (!tracked.ok) return { error: tracked.error || "hay cambios versionados en .cosa/" };
+      }
+      const before = this.resolve("stash@{0}");
+      const args = ["stash", "push", "--include-untracked", "--message", message];
+      if (!ignored.ok) args.push("--", ".", ":(exclude).cosa");
+      const result = git(args);
+      // Git puede registrar el stash y después fallar al limpiar el árbol.
+      const after = this.resolve("stash@{0}");
+      if (!after || before === after) return { error: result.error || "git no creó un stash" };
+      return { clean: this.isClean() };
     },
     currentBranch() {
       const r = git(["symbolic-ref", "--quiet", "--no-recurse", "HEAD"]);
