@@ -40,8 +40,16 @@ id: COSA-008
 # entrada comparada incluye su tipo (regular, ejecutable, enlace). Edu fijó de antemano:
 # si r5 recibe otro desfavorable por un borde cuya única vía es la configuración local de
 # la persona, se acepta como pendiente sin r6. Base: el candidato de r4.
-revision: 5
-base_commit: 1f99d3d323e2569fe1a93317d9f6447722a2c321
+#
+# Revisión 6, aprobada por Edu: dictamen desfavorable a la revisión 5 (candidato fb8e5dc),
+# con dos bordes reproducibles con git sin configuración especial, así que no aplica la
+# condición de r5. Un oráculo que crea un commit vacío movía HEAD sin cambiar el árbol, y
+# freeze creaba la rama y registraba sobre el padre equivocado. Y una carpeta cambiada por
+# un enlace se leía siguiendo el enlace. Dos reglas generales: el estado comprobado incluye
+# la revisión y la rama actual, y ninguna ruta se lee siguiendo enlaces en ningún tramo.
+# Base: el candidato de r5.
+revision: 6
+base_commit: fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544
 goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
 domain: herramienta
 capability: herramienta.congelar_paquete
@@ -84,7 +92,7 @@ reuse:
 contract:
   input: Identificador de un paquete planificado en el árbol de trabajo
   output: "Rama cosa/<ID> con un commit de congelamiento sobre base_commit y tres líneas exactas"
-  errors: "Diez reglas, más la postcondición por contenido tras el commit; evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
+  errors: "Diez reglas (la 8 cubre revisión, rama y entradas), más la postcondición por contenido tras el commit; evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
   effects: Crea la rama si no existe, pasa a ella, registra un commit y corre el comando del oráculo; no empuja
 setup:
   - bun install --frozen-lockfile
@@ -110,6 +118,8 @@ acceptance:
     - {situación: "el oráculo agrega, borra o cambia archivos al correr (pase o falle)", resultado: "FALLA con las rutas, sin rama ni commit"}
     - {situación: "hooks pre-commit, prepare-commit-msg o commit-msg, en .git/hooks o en core.hooksPath", resultado: "no corren; el commit tiene las entradas comprobadas y el mensaje exacto"}
     - {situación: "el oráculo cambia un archivo por un enlace con el mismo texto o le agrega permiso de ejecución", resultado: "FALLA de la regla 8 con la ruta"}
+    - {situación: "el oráculo crea un commit (vacío o no) o cambia de rama, pase o falle", resultado: "FALLA de la regla 8 por revisión o rama, sin crear cosa/<ID> ni registrar el congelamiento"}
+    - {situación: "una carpeta cambiada por un enlace, antes o durante el oráculo", resultado: "se lee sin seguir el enlace: congela el enlace y el borrado, o FALLA de la regla 8 con ambas rutas"}
     - {situación: "paquete ignorado (.git/info/exclude, .gitignore)", resultado: "FALLA exacta y nada tocado; ok nunca sin el paquete en el commit"}
     - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}
     - {situación: revisión 2 en la rama cosa/<ID>, resultado: "commit sobre el candidato anterior en la misma rama"}

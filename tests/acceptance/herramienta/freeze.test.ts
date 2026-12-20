@@ -4,9 +4,11 @@
 // Revisado en COSA-008 r3: un paquete ignorado no es un cambio para congelar.
 // Revisado en COSA-008 r4: lo comprobado es lo registrado (oráculo que escribe, hooks).
 // Revisado en COSA-008 r5: el commit no ejecuta hooks; la entrada incluye su tipo.
+// Revisado en COSA-008 r6: el oráculo no mueve HEAD ni la rama; las rutas no siguen enlaces.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freezePackage } from "../../../tools/cosa/freeze";
 import { scope } from "../../../tools/cosa/scope";
@@ -134,6 +136,10 @@ describe("contract.herramienta.congelar", () => {
       ["cambia el archivo por un enlace con el mismo texto",
         `t=$(mktemp); cp ${CONTRACT} "$t"; rm ${CONTRACT}; ln -s "$t" ${CONTRACT}; exit 1`, CONTRACT],
       ["agrega permiso de ejecución", `chmod +x ${CONTRACT}; exit 1`, CONTRACT],
+      // Una carpeta cambiada por un enlace: la ruta que pasaba por ella deja de existir.
+      ["cambia la carpeta por un enlace a una copia",
+        `t=$(mktemp -d); cp -R contracts/ventas/. "$t"; rm -r contracts/ventas; ln -s "$t" contracts/ventas; exit 1`,
+        `contracts/ventas, ${CONTRACT}`],
     ];
     for (const [name, command, paths] of cases) {
       const root = baseRepo();
@@ -144,6 +150,41 @@ describe("contract.herramienta.congelar", () => {
       expect({ name, r }).toEqual({ name, r: { ok: false, lines: [`FALLA  El oráculo paquete.V-7 modificó el árbol de trabajo: ${paths}`] } });
       expect({ name, after }).toEqual({ name, after: before });
     }
+  });
+
+  test("un oráculo que mueve HEAD o cambia de rama corta sin crear la rama ni registrar el congelamiento", () => {
+    const line = "FALLA  El oráculo paquete.V-7 cambió la revisión o la rama actual: revisalo antes de congelar";
+    const cases: [string, string, string][] = [
+      ["commit vacío y falla", "git commit -q --allow-empty -m del-oraculo; exit 1", "del-oraculo"],
+      ["commit vacío y pasa", "git commit -q --allow-empty -m del-oraculo; exit 0", "del-oraculo"],
+      ["registra los cambios y falla", "git add -A && git commit -q -m del-oraculo; exit 1", "del-oraculo"],
+      ["cambia de rama y falla", "git switch -q -c otra; exit 1", "base"],
+    ];
+    for (const [name, command, subject] of cases) {
+      const root = baseRepo();
+      plan(root, {}, command);
+      const r = freezePackage(root, "V-7");
+      expect({ name, r }).toEqual({ name, r: { ok: false, lines: [line] } });
+      // Lo que dejó el oráculo queda como está; freeze no agrega rama ni commit.
+      expect({ name, freezeBranch: git(root, "branch", "--list", "cosa/V-7") }).toEqual({ name, freezeBranch: "" });
+      expect({ name, subject: git(root, "log", "-1", "--format=%s") }).toEqual({ name, subject });
+    }
+  });
+
+  test("una carpeta cambiada por un enlace se congela como enlace, sin seguirlo", () => {
+    const root = baseRepo();
+    const base = plan(root);
+    const copy = mkdtempSync(join(tmpdir(), "cosa-freeze-enlace-"));
+    cpSync(join(root, "contracts/ventas"), copy, { recursive: true });
+    rmSync(join(root, "contracts/ventas"), { recursive: true });
+    symlinkSync(copy, join(root, "contracts/ventas"));
+    const r = freezePackage(root, "V-7");
+    rmSync(copy, { recursive: true, force: true });
+    expect(r.ok).toBe(true);
+    expect(r.lines.at(-1)).toBe("Paquete V-7 r1 congelado. Siguiente paso: cosa run V-7");
+    expect(git(root, "rev-parse", "HEAD^")).toBe(base);
+    expect(git(root, "ls-tree", "HEAD", "contracts/ventas").split(/\s+/)[0]).toBe("120000");
+    expect(git(root, "ls-tree", "HEAD", CONTRACT)).toBe("");
   });
 
   test("el commit no ejecuta hooks: lo registrado y el mensaje son los comprobados", () => {
