@@ -47,18 +47,23 @@ El adaptador de fx busca esas señales en el campo `error` del JSON, en stderr s
 **Corte del proveedor** es `cuota`, `autenticacion`, `red` o `proveedor`: la causa es ajena al implementador. Ante un corte, `run`:
 
 1. No registra candidato, no cuenta el intento ni su tiempo, y no escribe un registro de evidencia `.yaml`.
-2. Si el runtime dejó cambios, los guarda en `.cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch` (`NN` de dos dígitos, el siguiente libre de esa revisión) y deja el árbol de trabajo como en `HEAD`. Revisión 2: lo que se guarda y lo que se quita se decide con las **reglas de ignorados de `HEAD`** (los `.gitignore` tal como están en `HEAD`, más `.git/info/exclude` y `core.excludesFile`), nunca con las que haya dejado el agente:
-   - **Cambios del intento:** los archivos seguidos que difieren de `HEAD`, más los **archivos nuevos**: los que no existían antes del intento, no están seguidos y no están ignorados según esas reglas.
-   - **Restauración:** los archivos seguidos vuelven a su contenido de `HEAD` (incluidos los `.gitignore`) y se quitan los archivos nuevos. **Nada más se borra**: ni un archivo que ya existía antes del intento, aunque el agente lo haya modificado o haya cambiado las reglas que lo ignoraban, ni nada dentro de `.cosa/`, ni un archivo nuevo que esas reglas ignoran.
-   - **Orden (revisión 3): nada destructivo antes de que el parche esté a salvo.** Primero se calcula el parche completo con las reglas de `HEAD`, sin modificar el árbol; se escribe en el siguiente nombre libre y se comprueba que lo escrito sea un archivo regular con exactamente ese contenido. Recién entonces se restaura. Un nombre **libre** es uno donde no hay ninguna entrada: un archivo, una carpeta o un enlace, aunque esté roto, lo ocupan.
-   - Si el parche no se puede escribir o comprobar, **el árbol no se toca**: queda como lo dejó el agente, y la línea del parche se reemplaza por `  no se pudo guardar el parche (<motivo>): el árbol quedó como lo dejó el agente`. El intento igual no cuenta. El archivo empieza con líneas de comentario (`# `) con el runtime, el modelo, `kind`, `detail`, tokens y minutos, seguidas del parche; `git apply` sobre `HEAD` reproduce los cambios, incluidos archivos nuevos y binarios.
+2. Si el runtime dejó cambios, los guarda con el **stash del control de versiones** (revisión 4), sin código propio de restauración. En git es `git stash push --include-untracked --message "cosa <paquete> r<revisión> intento interrumpido (<kind>)"`; si en ese momento `.cosa/` no está ignorado (el agente cambió las reglas), se agrega `-- . ':(exclude).cosa'`. (Con `.cosa/` ignorado, esa exclusión hace fallar a git después de crear el stash.)
+   - El stash guarda el índice y el árbol de trabajo por separado, y los archivos nuevos sin seguimiento que no estén ignorados; después deja el árbol y el índice como en `HEAD`. `git stash apply --index stash@{0}` reproduce exactamente el índice y el árbol que dejó el agente.
+   - Nada dentro de `.cosa/` entra al stash ni se toca, aunque el agente haya cambiado las reglas que lo ignoran. Los archivos ignorados no se tocan.
+   - Si el stash no se puede crear, **el árbol no se toca**: queda como lo dejó el agente. Si se creó pero el árbol no quedó limpio (sin contar ignorados), se informa el stash y que el árbol hay que revisarlo.
 3. Termina con decisión `bloqueado` (código 1) y estas líneas al final, en orden:
 
 ```
 INTERRUMPIDO: <frase>
-  parche a medias guardado en .cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch   ← solo si hubo cambios y se guardó
+  <línea del stash>   ← solo si hubo cambios
 El intento no cuenta. <acción>
 ```
+
+`<línea del stash>` es una de:
+
+- `  cambios del intento guardados en stash@{0} (cosa <paquete> r<revisión> intento interrumpido (<kind>)); recuperalos con git stash apply --index stash@{0}`
+- `  cambios del intento guardados en stash@{0} (cosa <paquete> r<revisión> intento interrumpido (<kind>)), pero el árbol no quedó limpio: revisalo antes de volver a correr cosa run <paquete>`
+- `  no se pudo guardar los cambios en un stash (<motivo>): el árbol quedó como lo dejó el agente`
 
 | `kind` | `<frase>` | `<acción>` |
 |---|---|---|
@@ -72,8 +77,8 @@ El intento no cuenta. <acción>
 ## Efectos
 
 - Crea revisiones en la rama actual, una por intento con cambios.
-- Escribe un registro de evidencia por intento en `.cosa/runs/<paquete>/`, fuera del control de versiones, y el parche de cada intento interrumpido por un corte del proveedor.
-- Ante un corte del proveedor con cambios, restaura el árbol de trabajo a `HEAD` después de guardarlos.
+- Escribe un registro de evidencia por intento en `.cosa/runs/<paquete>/`, fuera del control de versiones.
+- Ante un corte del proveedor con cambios, los guarda en un stash del control de versiones, que deja el árbol como en `HEAD`.
 - Ejecuta el runtime de agentes, que puede leer y editar el árbol de trabajo y correr comandos.
 
 ## Límites conocidos

@@ -20,8 +20,15 @@ id: COSA-009
 # escribe después de restaurar"). Regla general: nada destructivo antes de que el parche esté
 # escrito y comprobado; si no se puede escribir, el árbol no se toca; un nombre ocupado por
 # cualquier entrada, incluido un enlace roto, no está libre. Base: el candidato de r2.
-revision: 3
-base_commit: e21c107112c37ca5a280f4bbbcb2927f6ce93194
+#
+# Revisión 4, aprobada por Edu: dictamen desfavorable a la revisión 3 (candidato e6c9bff).
+# Una edición que quedó solo en el índice no entraba al parche y la restauración la
+# descartaba. Tres revisiones seguidas encontraron bordes de la restauración propia
+# (ignorados, enlaces, nombres ocupados, índice). Edu eligió eliminar la clase: el intento
+# interrumpido se guarda con git stash (índice y árbol por separado, .cosa/ excluido) y no
+# hay restauración propia ni parches en .cosa/runs/. Base: el candidato de r3.
+revision: 4
+base_commit: e6c9bff0fe979e840052695d4c31cdf6945f54de
 goal: Que cosa run distinga por qué falló el runtime y que un corte del proveedor (cuota, credenciales, red o proveedor) no consuma intentos ni registre un candidato a medias
 domain: herramienta
 capability: herramienta.ejecutar_paquete
@@ -54,12 +61,12 @@ reuse:
     - capability: herramienta.verificar_candidato
       verdict: descartar
       reason: Usa el mismo Runner pero no tiene presupuesto de intentos; queda fuera de este paquete
-  note: "Runner suma failure: {kind, detail}. fxRunner clasifica según la tabla del contrato. run.ts aplica el corte del proveedor; guardar el parche y restaurar el árbol pasan por Vcs (operaciones nuevas en gitVcs), nunca git directo desde run.ts." 
+  note: "Runner suma failure: {kind, detail}. fxRunner clasifica según la tabla del contrato. run.ts aplica el corte del proveedor; guardar el intento en un stash pasa por Vcs (operación nueva en una interfaz que extiende Vcs, implementada en gitVcs), nunca git directo desde run.ts." 
 contract:
   input: Identificador de paquete; el runtime informa ok y, si falla, failure con kind y detail
-  output: "Decisión de siempre; ante un corte del proveedor, bloqueado con las líneas INTERRUMPIDO, parche guardado (si hubo cambios) e intento que no cuenta"
+  output: "Decisión de siempre; ante un corte del proveedor, bloqueado con las líneas INTERRUMPIDO, stash con los cambios (si hubo) e intento que no cuenta"
   errors: "Tabla de kind del contrato: cuota, autenticacion, proveedor, red, tiempo, no_instalado, desconocido"
-  effects: "Ante un corte con cambios: escribe .cosa/runs/<ID>/r<rev>-interrumpido-NN.patch y restaura el árbol a HEAD (ignorados intactos)" 
+  effects: "Ante un corte con cambios: git stash con índice, árbol y nuevos sin seguimiento, excluyendo .cosa/; si no se puede, el árbol no se toca"
 preserve:
   - Las decisiones, los códigos de salida y el ciclo implementar → controlar → reparar o escalar
   - Las pruebas existentes de contract.herramienta.ejecutar y del adaptador de fx
@@ -88,11 +95,11 @@ acceptance:
     - {situación: "fx sale con 0 pero la última línea dice API request failed · HTTP 429", resultado: "ok falso, kind cuota"}
     - {situación: "error de credenciales, 401, rate limited en stderr, 503, ECONNRESET u otra cosa", resultado: "autenticacion, cuota, proveedor, red o desconocido con su detalle"}
     - {situación: "un HTTP 429 mencionado en otra línea de la respuesta", resultado: "no es falla"}
-    - {situación: "corte con cambios", resultado: "bloqueado, parche guardado que git apply reproduce, árbol en HEAD, sin candidato ni evidencia que cuente"}
-    - {situación: "el agente quita o agrega reglas de ignorados, o modifica un ignorado preexistente, y hay un corte", resultado: "decide con las reglas de HEAD: no borra lo que existía ni .cosa/, guarda y quita los archivos nuevos aunque el agente los ignore, y el parche anunciado existe"}
-    - {situación: "el nombre del parche está ocupado por un enlace roto, o la carpeta no admite escritura", resultado: "el parche va al siguiente nombre libre; si no se puede escribir, el árbol queda como lo dejó el agente y la línea lo dice"}
-    - {situación: "corte sin cambios, por cada tipo", resultado: "frase y acción exactas, sin parche"}
-    - {situación: "corte después de un intento real y run siguiente", resultado: "el intento real queda, los parches se numeran y el siguiente intento es el 2"}
+    - {situación: "corte con cambios, con ediciones solo en el índice o distintas en índice y árbol", resultado: "bloqueado, stash que git stash apply --index reproduce, árbol en HEAD, sin candidato ni evidencia que cuente"}
+    - {situación: "el agente deja de ignorar .cosa/ o modifica un ignorado preexistente", resultado: ".cosa/ y los ignorados no se tocan ni entran al stash"}
+    - {situación: "el stash no se puede crear", resultado: "el árbol queda como lo dejó el agente y la línea lo dice"}
+    - {situación: "corte sin cambios, por cada tipo", resultado: "frase y acción exactas, sin stash"}
+    - {situación: "corte después de un intento real y run siguiente", resultado: "el intento real queda, cada corte deja su stash y el siguiente intento es el 2"}
     - {situación: "falla desconocida", resultado: "como antes: sin cambios bloquea con el detalle; con cambios cuenta, y la evidencia lleva failure y error"}
 setup:
   - bun install --frozen-lockfile

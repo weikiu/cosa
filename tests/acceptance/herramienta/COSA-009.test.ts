@@ -2,8 +2,9 @@
 // Fallas del runtime: el adaptador de fx las clasifica y un corte del proveedor no consume intentos.
 // Revisado en r2: la restauración usa las reglas de ignorados de HEAD y no borra nada que existiera antes.
 // Revisado en r3: nada destructivo antes de que el parche esté escrito y comprobado.
+// Revisado en r4: el intento interrumpido se guarda con git stash, sin restauración propia.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readEvidence } from "../../../tools/cosa/controls";
 import { run } from "../../../tools/cosa/run";
@@ -13,7 +14,8 @@ import { cleanup, frozenRepo, git, put, scripted } from "./fixture";
 afterAll(cleanup);
 
 const runsDir = (root: string) => join(root, ".cosa/runs/X-1");
-const patches = (root: string) => existsSync(runsDir(root)) ? readdirSync(runsDir(root)).filter((f) => f.endsWith(".patch")).sort() : [];
+const stashes = (root: string) => git(root, "stash", "list", "--format=%gs").split("\n").filter(Boolean);
+const clean = (root: string) => git(root, "status", "--porcelain", "--untracked-files=all");
 const yamls = (root: string) => existsSync(runsDir(root)) ? readdirSync(runsDir(root)).filter((f) => f.endsWith(".yaml")).sort() : [];
 // Solo failure: el detalle tiene que salir de ahí, no de error.
 const cut = (kind: string, detail: string) => ({ ok: false, failure: { kind, detail }, error: undefined } as never);
@@ -66,11 +68,16 @@ describe("adaptador de fx: clasifica la falla", () => {
 });
 
 describe("cosa run ante un corte del proveedor", () => {
-  test("con cambios: guarda el parche, deja el árbol en HEAD, no cuenta el intento y dice qué hacer", () => {
+  test("con cambios: los guarda en un stash que reproduce índice y árbol, y no cuenta el intento", () => {
     const root = frozenRepo();
-    const head = git(root, "rev-parse", "HEAD");
+    const base = git(root, "rev-parse", "HEAD");
     const runner = scripted((r) => {
-      put(r.cwd, "src/a.txt", "a medias\n");
+      put(r.cwd, "src/a.txt", "indexado\n");
+      git(r.cwd, "add", "src/a.txt");
+      put(r.cwd, "src/a.txt", "árbol\n"); // índice y árbol distintos
+      put(r.cwd, ".gitignore", ".cosa/\notro/\n");
+      git(r.cwd, "add", ".gitignore");
+      put(r.cwd, ".gitignore", ".cosa/\n"); // solo en el índice: el árbol vuelve a HEAD
       put(r.cwd, "src/nuevo.txt", "nuevo\n");
       writeFileSync(join(r.cwd, "src/bin.dat"), Buffer.from([0, 1, 2, 255]));
       return cut("cuota", "HTTP 429 · usage_limit_reached");
@@ -79,124 +86,62 @@ describe("cosa run ante un corte del proveedor", () => {
     expect(result.decision).toBe("bloqueado");
     expect(result.lines.slice(-3)).toEqual([
       "INTERRUMPIDO: el proveedor de simulado alcanzó su límite de uso (HTTP 429 · usage_limit_reached)",
-      "  parche a medias guardado en .cosa/runs/X-1/r1-interrumpido-01.patch",
+      "  cambios del intento guardados en stash@{0} (cosa X-1 r1 intento interrumpido (cuota)); recuperalos con git stash apply --index stash@{0}",
       "El intento no cuenta. Volvé a correr cosa run X-1 cuando se renueve la cuota.",
     ]);
-    expect(git(root, "rev-parse", "HEAD")).toBe(head); // sin candidato
-    expect(git(root, "status", "--porcelain", "--untracked-files=all")).toBe(""); // árbol como en HEAD
-    expect(yamls(root)).toEqual([]); // sin registro que cuente
-    expect(patches(root)).toEqual(["r1-interrumpido-01.patch"]);
-    const text = readFileSync(join(runsDir(root), "r1-interrumpido-01.patch"), "utf8");
-    expect(text.split("\n")[0]!.startsWith("# ")).toBe(true);
-    expect(text).toContain("cuota");
-    expect(text).toContain("HTTP 429 · usage_limit_reached");
-    git(root, "apply", join(runsDir(root), "r1-interrumpido-01.patch"));
-    expect(readFileSync(join(root, "src/a.txt"), "utf8")).toBe("a medias\n");
+    expect(git(root, "rev-parse", "HEAD")).toBe(base); // sin candidato
+    expect(clean(root)).toBe("");
+    expect(yamls(root)).toEqual([]);
+    expect(stashes(root)).toHaveLength(1);
+    expect(stashes(root)[0]).toContain("cosa X-1 r1 intento interrumpido (cuota)");
+    git(root, "stash", "apply", "--index", "stash@{0}");
+    expect(git(root, "show", ":src/a.txt")).toBe("indexado");
+    expect(readFileSync(join(root, "src/a.txt"), "utf8")).toBe("árbol\n");
+    expect(git(root, "show", ":.gitignore")).toBe(".cosa/\notro/");
+    expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe(".cosa/\n");
     expect(readFileSync(join(root, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
     expect([...readFileSync(join(root, "src/bin.dat"))]).toEqual([0, 1, 2, 255]);
   });
 
-  test("la restauración decide con las reglas de ignorados de HEAD y no borra lo que ya existía", () => {
-    // El agente quita la regla que ignora .cosa/: lo local y el parche siguen ahí.
-    const a = frozenRepo();
-    put(a, ".cosa/local.txt", "mío\n");
-    const ra = run(a, "X-1", { runner: scripted((r) => {
-      put(r.cwd, ".gitignore", "");
-      put(r.cwd, "src/a.txt", "a medias\n");
-      return cut("cuota", "HTTP 429");
-    }) });
-    expect(ra.lines.at(-2)).toBe("  parche a medias guardado en .cosa/runs/X-1/r1-interrumpido-01.patch");
-    expect(readFileSync(join(a, ".cosa/local.txt"), "utf8")).toBe("mío\n");
-    expect(patches(a)).toEqual(["r1-interrumpido-01.patch"]);
-    expect(readFileSync(join(a, ".gitignore"), "utf8")).toBe(".cosa/\n");
-    expect(git(a, "status", "--porcelain", "--untracked-files=all")).toBe("");
-    const pa = readFileSync(join(runsDir(a), "r1-interrumpido-01.patch"), "utf8");
-    expect(pa).not.toContain("local.txt");
-
-    // El agente ignora su propio archivo nuevo: igual es un cambio, se guarda y se quita.
-    const b = frozenRepo();
-    run(b, "X-1", { runner: scripted((r) => {
-      put(r.cwd, ".gitignore", ".cosa/\nsrc/oculto.txt\n");
-      put(r.cwd, "src/oculto.txt", "x\n");
-      return cut("cuota", "HTTP 429");
-    }) });
-    expect(existsSync(join(b, "src/oculto.txt"))).toBe(false);
-    expect(git(b, "status", "--porcelain", "--untracked-files=all")).toBe("");
-    git(b, "apply", join(runsDir(b), "r1-interrumpido-01.patch"));
-    expect(readFileSync(join(b, "src/oculto.txt"), "utf8")).toBe("x\n");
-
-    // Un archivo ignorado (exclude local) que ya existía y el agente modificó: no se toca ni va al parche.
-    // Un archivo nuevo que las reglas de HEAD ignoran tampoco se borra.
-    const c = frozenRepo();
-    put(c, ".git/info/exclude", "local.cfg\n*.log\n");
-    put(c, "local.cfg", "a\n");
-    run(c, "X-1", { runner: scripted((r) => {
+  test(".cosa/ y los ignorados no se tocan, aunque el agente cambie las reglas", () => {
+    const root = frozenRepo();
+    put(root, ".cosa/local.txt", "mío\n");
+    put(root, ".git/info/exclude", "local.cfg\n");
+    put(root, "local.cfg", "a\n");
+    run(root, "X-1", { runner: scripted((r) => {
+      put(r.cwd, ".gitignore", ""); // deja de ignorar .cosa/
       put(r.cwd, "local.cfg", "b\n");
-      put(r.cwd, "traza.log", "t\n");
       put(r.cwd, "src/a.txt", "a medias\n");
       return cut("cuota", "HTTP 429");
     }) });
-    expect(readFileSync(join(c, "local.cfg"), "utf8")).toBe("b\n");
-    expect(readFileSync(join(c, "traza.log"), "utf8")).toBe("t\n");
-    const pc = readFileSync(join(runsDir(c), "r1-interrumpido-01.patch"), "utf8");
-    expect(pc).not.toContain("local.cfg");
-    expect(pc).not.toContain("traza.log");
-    expect(pc).toContain("src/a.txt");
-
-    // El agente deja de ignorar un archivo local editando .git/info/exclude, que nada restaura:
-    // el archivo ya existía antes del intento, así que no se borra ni va al parche.
-    const d = frozenRepo();
-    put(d, ".git/info/exclude", "local.cfg\n");
-    put(d, "local.cfg", "mío\n");
-    run(d, "X-1", { runner: scripted((r) => {
-      put(r.cwd, ".git/info/exclude", "");
-      put(r.cwd, "src/a.txt", "a medias\n");
-      return cut("cuota", "HTTP 429");
-    }) });
-    expect(readFileSync(join(d, "local.cfg"), "utf8")).toBe("mío\n");
-    expect(readFileSync(join(runsDir(d), "r1-interrumpido-01.patch"), "utf8")).not.toContain("local.cfg");
+    expect(readFileSync(join(root, ".cosa/local.txt"), "utf8")).toBe("mío\n");
+    expect(readFileSync(join(root, "local.cfg"), "utf8")).toBe("b\n");
+    expect(readFileSync(join(root, ".gitignore"), "utf8")).toBe(".cosa/\n");
+    expect(clean(root)).toBe("");
+    expect(git(root, "stash", "show", "--include-untracked", "--name-only", "stash@{0}").split("\n").sort())
+      .toEqual([".gitignore", "src/a.txt"]);
   });
 
-  test("el parche se guarda antes de tocar el árbol: nombre ocupado por un enlace roto y carpeta sin permiso", () => {
-    const agent = () => scripted((r) => {
+  test("si el stash no se puede crear, el árbol queda como lo dejó el agente", () => {
+    const root = frozenRepo();
+    const result = run(root, "X-1", { runner: scripted((r) => {
       put(r.cwd, "src/a.txt", "a medias\n");
       put(r.cwd, "src/nuevo.txt", "nuevo\n");
-      return cut("cuota", "HTTP 429");
-    });
-
-    // Un enlace roto ocupa el nombre: el parche va al siguiente libre y el enlace queda.
-    const a = frozenRepo();
-    mkdirSync(runsDir(a), { recursive: true });
-    symlinkSync(join(a, "no-existe"), join(runsDir(a), "r1-interrumpido-01.patch"));
-    const ra = run(a, "X-1", { runner: agent() });
-    expect(ra.lines.at(-2)).toBe("  parche a medias guardado en .cosa/runs/X-1/r1-interrumpido-02.patch");
-    expect(lstatSync(join(runsDir(a), "r1-interrumpido-01.patch")).isSymbolicLink()).toBe(true);
-    expect(lstatSync(join(runsDir(a), "r1-interrumpido-02.patch")).isFile()).toBe(true);
-    expect(git(a, "status", "--porcelain", "--untracked-files=all")).toBe("");
-    git(a, "apply", join(runsDir(a), "r1-interrumpido-02.patch"));
-    expect(readFileSync(join(a, "src/a.txt"), "utf8")).toBe("a medias\n");
-    expect(readFileSync(join(a, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
-
-    // Si no se puede escribir el parche, el árbol queda como lo dejó el agente.
-    const b = frozenRepo();
-    mkdirSync(runsDir(b), { recursive: true });
-    chmodSync(runsDir(b), 0o500);
-    try {
-      const rb = run(b, "X-1", { runner: agent() });
-      expect(rb.decision).toBe("bloqueado");
-      expect(rb.lines.at(-2)!.startsWith("  no se pudo guardar el parche (")).toBe(true);
-      expect(rb.lines.at(-2)!.endsWith("): el árbol quedó como lo dejó el agente")).toBe(true);
-      expect(rb.lines.at(-1)).toBe("El intento no cuenta. Volvé a correr cosa run X-1 cuando se renueve la cuota.");
-      expect(readFileSync(join(b, "src/a.txt"), "utf8")).toBe("a medias\n");
-      expect(readFileSync(join(b, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
-      expect(yamls(b)).toEqual([]);
-    } finally {
-      chmodSync(runsDir(b), 0o755);
-    }
-    expect(patches(b)).toEqual([]);
+      put(r.cwd, ".git/index.lock", ""); // git no puede tocar el índice
+      return cut("red", "ECONNRESET");
+    }) });
+    rmSync(join(root, ".git/index.lock"), { force: true });
+    expect(result.decision).toBe("bloqueado");
+    expect(result.lines.at(-2)!.startsWith("  no se pudo guardar los cambios en un stash (")).toBe(true);
+    expect(result.lines.at(-2)!.endsWith("): el árbol quedó como lo dejó el agente")).toBe(true);
+    expect(result.lines.at(-1)).toBe("El intento no cuenta. Revisá la conexión y volvé a correr cosa run X-1.");
+    expect(readFileSync(join(root, "src/a.txt"), "utf8")).toBe("a medias\n");
+    expect(readFileSync(join(root, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
+    expect(stashes(root)).toEqual([]);
+    expect(yamls(root)).toEqual([]);
   });
 
-  test("sin cambios: cada tipo de corte con su frase y su acción, sin parche", () => {
+  test("sin cambios: cada tipo de corte con su frase y su acción, sin stash", () => {
     const cases: [string, string, string, string][] = [
       ["cuota", "Rate limited", "INTERRUMPIDO: el proveedor de simulado alcanzó su límite de uso (Rate limited)",
         "El intento no cuenta. Volvé a correr cosa run X-1 cuando se renueve la cuota."],
@@ -212,11 +157,11 @@ describe("cosa run ante un corte del proveedor", () => {
       const result = run(root, "X-1", { runner: scripted(() => cut(kind, detail)) });
       expect({ kind, decision: result.decision }).toEqual({ kind, decision: "bloqueado" });
       expect({ kind, lines: result.lines.slice(-2) }).toEqual({ kind, lines: [first, last] });
-      expect({ kind, patches: patches(root), yamls: yamls(root) }).toEqual({ kind, patches: [], yamls: [] });
+      expect({ kind, stashes: stashes(root), yamls: yamls(root) }).toEqual({ kind, stashes: [], yamls: [] });
     }
   });
 
-  test("un corte después de un intento real no lo borra, y el siguiente run sigue la numeración", () => {
+  test("un corte después de un intento real no lo borra, y el siguiente run sigue el conteo", () => {
     const root = frozenRepo();
     const first = scripted(
       (r) => put(r.cwd, "src/a.txt", "chau\n"), // intento 1: cuenta, falla el control
@@ -224,14 +169,16 @@ describe("cosa run ante un corte del proveedor", () => {
     );
     expect(run(root, "X-1", { runner: first }).decision).toBe("bloqueado");
     expect(readEvidence(root, "X-1").map((e) => e.attempt)).toEqual([1]);
-    expect(patches(root)).toEqual(["r1-interrumpido-01.patch"]);
+    expect(stashes(root)).toHaveLength(1);
+    expect(clean(root)).toBe("");
     expect(git(root, "log", "-1", "--format=%s")).toBe("X-1: intento 1 del implementador");
 
     const second = scripted(
       (r) => { put(r.cwd, "src/a.txt", "otra\n"); return cut("proveedor", "HTTP 502"); },
     );
     expect(run(root, "X-1", { runner: second }).lines).toContain("Intentos previos registrados: 1");
-    expect(patches(root)).toEqual(["r1-interrumpido-01.patch", "r1-interrumpido-02.patch"]);
+    expect(stashes(root)).toHaveLength(2);
+    expect(stashes(root)[0]).toContain("cosa X-1 r1 intento interrumpido (proveedor)");
 
     const third = scripted((r) => put(r.cwd, "src/a.txt", "hola\n"));
     const result = run(root, "X-1", { runner: third });
@@ -256,6 +203,6 @@ describe("cosa run ante un corte del proveedor", () => {
     const [a1, a2] = readEvidence(changed, "X-1");
     expect(a1).toMatchObject({ attempt: 1, runtime: { failure: "desconocido", error: "algo raro" } });
     expect(a2).toMatchObject({ attempt: 2, runtime: { failure: null, error: null } });
-    expect(patches(changed)).toEqual([]);
+    expect(stashes(changed)).toEqual([]);
   });
 });
