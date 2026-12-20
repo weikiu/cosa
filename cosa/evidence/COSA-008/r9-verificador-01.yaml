@@ -1,0 +1,87 @@
+package: COSA-008
+revision: 9
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-2OTkBT/candidato
+base_commit: 6efb9651962e6acb358c9b9f17c0037fb5a5c85d
+candidate_commit: e34513d44c4538f1e559caee622e028aa72b7265
+context_opened: []
+runtime:
+  name: fx
+  steps: 25
+  tool_calls: 25
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-2OTkBT/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-2OTkBT/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-2OTkBT/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.congelar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  6bb661dd96 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.28
+tokens:
+  input: 198228
+  output: 2707
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  COSA-008 r9 — candidato e34513d44c4538f1e559caee622e028aa72b7265
+
+
+  Los controles automáticos pasaron, incluida la regresión completa (113
+  pruebas, 0 fallos). El oráculo ejerce freezePackage con Git real y también
+  invoca la CLI. El parche conserva la ayuda, commitAll y el acceso al control
+  de versiones a través de Vcs. El checkout quedó limpio.
+
+
+  Encontré dos defectos fuera del oráculo, reproducidos con los fixtures
+  temporales y Git 2.54.0:
+
+
+  - freeze.rama-destino — devuelve éxito tras avanzar main. Con HEAD →
+  refs/heads/cosa/V-7 → refs/heads/main desde antes de correr el oráculo, freeze
+  anuncia que congeló en cosa/V-7, pero esa referencia sigue siendo simbólica y
+  Git registra el commit en main. El contrato exige registrar el congelamiento
+  en la rama del paquete, nunca en otra referencia. La comprobación de
+  [freeze.ts:93](tools/cosa/freeze.ts#L93) solo mira el primer salto, y la
+  postcondición no comprueba qué referencia avanzó.
+
+  - freeze.reftable — rechaza un paquete listo. El mismo fixture que congela
+  correctamente con files devuelve FALLA  No se pudo comprobar el estado del
+  control de versiones antes de congelar después de migrar el repositorio a
+  reftable. [vcs.ts:178](tools/cosa/vcs.ts#L178) rechaza ese formato de Git, que
+  el contrato no excluye.
+
+
+  Recomiendo revisar los criterios para que el oráculo compruebe qué referencia
+  avanzó en el caso simbólico y cubra un repositorio reftable.
+
+
+  DICTAMEN: desfavorable

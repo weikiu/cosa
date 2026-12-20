@@ -1,0 +1,93 @@
+package: COSA-008
+revision: 6
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-32NvTy/candidato
+base_commit: fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544
+candidate_commit: a7959d91f7db9721451fdb0144d5854f24de7df2
+context_opened: []
+runtime:
+  name: fx
+  steps: 24
+  tool_calls: 24
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-32NvTy/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-32NvTy/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-32NvTy/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.congelar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  78d4738215 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 1.91
+tokens:
+  input: 206401
+  output: 2306
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  Verificación independiente de COSA-008 r6 sobre
+  a7959d91f7db9721451fdb0144d5854f24de7df2. El checkout quedó limpio.
+
+
+  Las pruebas protegidas ejercen freezePackage con Git real y la CLI sin mocks,
+  y comparan la ayuda completa. El parche no cambia commitAll ni las firmas de
+  Vcs; freezePackage sigue usando Vcs para todas las operaciones de Git.
+
+
+  Pasaron con código 0 bun run cosa scope COSA-008 --head
+  a7959d91f7db9721451fdb0144d5854f24de7df2 y bunx tsc --noEmit && bun run cosa
+  validate && bun run cosa secrets && bun test && bun run cosa scope COSA-008.
+  bun test: 110 aprobadas, 0 fallidas.
+
+
+  Dos pruebas independientes en repositorios temporales reprodujeron defectos
+  que el oráculo no cubre:
+
+
+  1. contract.herramienta.congelar — commit con dos padres. En la rama del
+  paquete, un oráculo que ejecuta git merge --no-ff --no-commit otra sobre una
+  rama con un commit vacío deja una fusión abierta sin mover HEAD ni cambiar las
+  entradas pendientes. freezePackage debía detenerse sin registrar un commit;
+  registró uno con dos padres y recién después devolvió FALLA  No se pudo
+  registrar el congelamiento de V-7.
+
+  2. contract.herramienta.congelar — paquete leído siguiendo un enlace. Con
+  cosa/packages/V-7.yaml enlazado a un YAML válido en un directorio ignorado,
+  freezePackage validó el destino, registró solo el enlace y devolvió ok: true.
+  scope rechazó ese congelamiento con FALLA  El paquete cambió su base_commit
+  después de congelarse. El éxito debía garantizar que el paquete comprobado
+  quedara registrado y que scope lo aceptara.
+
+
+  Corresponde revisar los criterios del oráculo para cubrir ambos casos antes de
+  volver a verificar.
+
+
+  DICTAMEN: desfavorable

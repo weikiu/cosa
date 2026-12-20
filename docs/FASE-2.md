@@ -80,6 +80,7 @@ Un paquete está terminado cuando su pull request está integrado con merge comm
 | COSA-005 | `cosa scope --principal` controla las ramas del agente principal (pendiente 14, parte de herramienta) | gpt-6-luna vía fx; verificó gpt-6-sol | 1 de 3 | 1,32 de 30 | 121.168 | **Integrado** (pull request #14, merge commit), ya en la fase 3. Dictamen favorable. Planificó Claude Code desde la carpeta principal; corridas por CLI. Primer paquete con `work_test` declarada |
 | COSA-006 | `cosa scope --principal` lee la política de la revisión base (pendiente 16) | gpt-6-luna vía fx; verificó gpt-6-sol | 1 de 3 | 0,84 de 30 | 56.525 | **Integrado** (pull request #16, merge commit). Dictamen favorable. Una sola ruta editable. Planificó Claude Code a pedido de Edu, que pidió simplificar la planificación a mano con comandos (pendiente 19) |
 | COSA-007 | `cosa new` arma el borrador de paquete, oráculo y check (pendiente 19) | gpt-6-luna vía fx; verificó gpt-6-sol | 3 revisiones, 1 intento cada una | 2,06 + 0,91 + 1,06 de 30 | 362.397 + 112.363 + 143.825 | **Integrado** (pull request #20, **por squash**: la cadena queda en la etiqueta `evidencia/COSA-007`). r1 y r2 desfavorables; r3 pendiente, aceptado por Edu. Primer paquete en `weikiu/cosa`, con firmas y CI obligatorio |
+| COSA-008 | `cosa freeze` congela un paquete listo (pendiente 19, segunda mitad) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 9 revisiones; 2 intentos en r1 y r9, 1 en el resto | 27,90 en total (r9: 10,34 de 30) | 4.009.734 en total (más 1.850.321 del verificador) | **Integrado** (pull request #22, merge commit `fce2802`, cadena de 19 commits en `main`). r1 a r8 desfavorables; r9 desfavorable con dos bordes aceptados por Edu como pendientes (23) |
 
 ## Hallazgos de COSA-001
 
@@ -141,6 +142,16 @@ Un paquete está terminado cuando su pull request está integrado con merge comm
 5. **El pull request se integró por squash.** La regla 5 del rol dependía de elegir el botón correcto y nada la hacía cumplir. Los seis commits de la cadena no están en `main`; se conservan con la etiqueta firmada `evidencia/COSA-007` sobre el candidato r3. Desde entonces `weikiu/cosa` permite solo merge commits.
 6. **Las firmas del implementador funcionaron** con la identidad del repositorio (email privado de GitHub y firma SSH): los seis commits de la cadena tienen firma verificada.
 
+## Hallazgos de COSA-008
+
+1. **Persecución de bordes: nueve revisiones, cada una con un borde nuevo del estado de git.** De r1 a r6 los defectos tenían consecuencias reales: commit con dos padres por una fusión en curso, éxito sin el paquete en el commit, contenido registrado distinto del comprobado (oráculo que escribe, hooks), rama creada sobre un padre equivocado. Desde r7 fueron bordes armados a propósito (etiqueta homónima, alias simbólicos en `refs/heads/`) o que fallan sin registrar nada (`reftable`). El verificador no tiene un criterio de materialidad y cualquier borde reproducible reabre el paquete; cada vuelta costó entre 350.000 y 1.180.000 tokens de entrada entre implementador y verificador (pendiente 26).
+2. **Lo que cerró clases enteras fueron reglas, no casos.** r3 quitó una regla que no sabía probar y reabrió el defecto de r2. Las revisiones que funcionaron fijaron reglas generales: lo comprobado es lo registrado (r4), registrar sin hooks y con la entrada tipada (r5), recomprobar todo el estado tras el oráculo (r7), comparar todas las referencias sin resolverlas (r9). Es el hallazgo 2 de COSA-007, confirmado a mayor escala.
+3. **Probar el oráculo antes de congelar** (implementación de referencia en una copia y defectos inyectados) atrapó un defecto de la propia referencia en r1 y, en r9, dos mutantes que sobrevivían: obligó a agregar un caso con referencias simbólicas previas al oráculo. Edu lo fijó como práctica: ningún congelamiento sin esa prueba.
+4. **El implementador y el verificador usaron el mismo modelo**, `gpt-6.2-sol`, el que fx tiene en su configuración: ni `cosa run` ni `cosa verify` fijan modelo por rol. La verificación fue otra sesión, sin contexto compartido, pero no otro modelo. COSA-007 usó `gpt-6-luna` y `gpt-6-sol` (pendiente 26).
+5. **Un corte por cuota se contó como intento.** En r9 el proveedor respondió HTTP 429 (ventana de 5 horas de Codex agotada) a mitad del trabajo: el error quedó solo en el resumen, `runtime.error` en `null`, y `cosa run` registró el parche a medias como candidato del intento 1. Los relanzamientos sin cuota salieron como `error desconocido` (pendiente 24).
+6. **`changedPaths` y `trackedFiles` devolvían rutas escapadas** cuando tenían acentos o `ñ`, y `cosa scope` rechazaba como fuera de `freeze_allow` o de `write_allowlist` rutas permitidas. Defecto previo de `gitVcs`, corregido en r2.
+7. **La evidencia versionada sigue siendo de gobierno.** Edu lo decidió al cerrar COSA-007: el cierre lleva la etiqueta `gobierno` a propósito, porque obliga a una revisión más atenta.
+
 ## Pendientes, en orden
 
 Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* no son paquetes: tocan archivos que solo cambian con su aprobación.
@@ -164,10 +175,14 @@ Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* 
 | 16 | ~~`scopePrincipal` lee la política de la revisión base, no del árbol de trabajo~~ **Hecho en COSA-006** | Paquete (revisión 2 de `herramienta.comprobar_alcance`) | Hallazgo 1 de COSA-005 |
 | 17 | `--live` en `cosa run` y `cosa verify`: mostrar el progreso del agente mientras trabaja, junto con el pendiente 6 | Paquete (`tools/cosa/runner.ts` y la CLI) | Hallazgo 2 de COSA-005 |
 | 18 | Decidir cómo el oráculo de la ayuda (`COSA-002`) acepta comandos y opciones nuevas sin reescribirse cada vez | Paquete o revisión del oráculo | Hallazgo 3 de COSA-005 |
-| 19 | ~~`cosa new <ID> --capability <id> --edit <ruta>` arma el borrador de paquete, oráculo y entrada de checks~~ **Hecho en COSA-007**; falta `cosa freeze <ID>`, que valida, comprueba que el oráculo falle, crea la rama `cosa/<ID>` y congela. Primera mitad del pendiente 7 | Paquete, probablemente dos | Hallazgo 1 de COSA-006 |
+| 19 | ~~`cosa new <ID> --capability <id> --edit <ruta>` arma el borrador; `cosa freeze <ID>` valida, comprueba que el oráculo falle, crea la rama `cosa/<ID>` y congela~~ **Hecho en COSA-007 y COSA-008.** Primera mitad del pendiente 7 | Paquete, probablemente dos | Hallazgo 1 de COSA-006 |
 | 20 | El oráculo de `cosa new` prueba que no se pisa un check `paquete.<ID>` preexistente | Revisión del oráculo en el próximo congelamiento que lo toque | Hallazgo 4 de COSA-007 (dictamen pendiente aceptado) |
 | 21 | Camino para una revisión que solo cambia el oráculo: hoy `cosa verify` se niega sin parche | Decisión de diseño, luego paquete (`herramienta.verificar_candidato`) | Hallazgo 4 de COSA-007 |
 | 22 | La evidencia y el registro suman el costo de todas las revisiones de un paquete, no solo el de la última | Paquete o documentación | Hallazgo 3 de COSA-007 |
+| 23 | Bordes de `cosa freeze` aceptados: si `refs/heads/cosa/<ID>` es simbólica hacia otra rama, el commit avanza esa otra rama; en un repositorio `reftable`, rechaza un paquete listo (falla sin registrar nada) | Paquete chico, cuando se toque `freeze` | Dictamen de r9 de COSA-008, aceptado por Edu |
+| 24 | Errores del runtime: clasificar cuota, autenticación, red y proveedor con una línea que diga qué hacer; un corte por inferencia no cuenta como intento ni se registra como candidato; la causa queda en `runtime.error` | Paquete (`tools/cosa/runner.ts`, `run.ts`). **Siguiente**, apenas cerrado COSA-008 | Hallazgo 5 de COSA-008 |
+| 25 | Runtime local por Ollama: un `Runner` más, con su clasificación de errores y el runtime y el modelo en la evidencia. fx no admite modelos locales. Sirve para no depender de la cuota y para variar el modelo implementador | Paquete, después del 24 y antes del 17 | Hallazgo 5 de COSA-008 |
+| 26 | Criterio de materialidad del verificador (un borde que exige preparar el control de versiones a propósito, o que falla sin registrar nada, es pendiente y no reabre el paquete) y modelo distinto por rol en `run` y `verify` | Gobierno (`cosa/roles/verificador.md`) y luego paquete | Hallazgos 1 y 4 de COSA-008 |
 | 8 | Adopción parcial ejercitada: perímetro declarado y excepciones heredadas sobre un repositorio de prueba | Paquete más documentación | Requisito de la fase 3 |
 
 ## Si el agente principal es fx
@@ -187,7 +202,7 @@ y docs/FASE-2.md. Prepará el paquete del pendiente N y mostrámelo antes de con
 
 ## Evidencia
 
-La de cada paquete integrado se copia de `.cosa/runs/<ID>/` a `cosa/evidence/<ID>/`. `COSA-001` a `COSA-007` ya están ahí. `COSA-007` tiene un registro de implementador y uno de verificador por revisión (`r1`, `r2`, `r3`); sus commits están en la etiqueta `evidencia/COSA-007`, porque el pull request se integró por squash. El primer registro del verificador de `COSA-001` es la corrida sin parche del hallazgo 3. En `COSA-003` los registros 02 y 03 del implementador son relanzamientos sin cambios, y el 02 del verificador es la corrida sin credenciales.
+La de cada paquete integrado se copia de `.cosa/runs/<ID>/` a `cosa/evidence/<ID>/`. `COSA-001` a `COSA-008` ya están ahí. `COSA-008` tiene nueve revisiones: un registro de verificador por revisión y uno de implementador, salvo r1 y r9, con dos (el 01 de r9 es el intento que cortó la cuota). `COSA-007` tiene un registro de implementador y uno de verificador por revisión (`r1`, `r2`, `r3`); sus commits están en la etiqueta `evidencia/COSA-007`, porque el pull request se integró por squash. El primer registro del verificador de `COSA-001` es la corrida sin parche del hallazgo 3. En `COSA-003` los registros 02 y 03 del implementador son relanzamientos sin cambios, y el 02 del verificador es la corrida sin credenciales.
 
 ## Cuándo pasar a la fase 3
 

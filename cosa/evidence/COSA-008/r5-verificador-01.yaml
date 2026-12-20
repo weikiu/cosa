@@ -1,0 +1,95 @@
+package: COSA-008
+revision: 5
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-LJOKGD/candidato
+base_commit: 1f99d3d323e2569fe1a93317d9f6447722a2c321
+candidate_commit: fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544
+context_opened: []
+runtime:
+  name: fx
+  steps: 33
+  tool_calls: 33
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-LJOKGD/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-LJOKGD/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-LJOKGD/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.congelar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  3c66a86210 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.5
+tokens:
+  input: 312955
+  output: 2991
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  Verifiqué COSA-008 r5 en una sesión independiente sobre
+  fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544. El checkout quedó limpio.
+
+
+  Reproduje dos defectos de contract.herramienta.congelar con Git real, sin
+  configuración especial:
+
+
+  1. El oráculo mueve HEAD sin cambiar el árbol. Si crea un commit vacío y sale
+  con 1, los snapshots coinciden. freeze crea cosa/V-7 y registra el
+  congelamiento sobre el padre equivocado; recién entonces devuelve FALLA  No se
+  pudo registrar el congelamiento de V-7. Debía detenerse antes de crear la rama
+  o el commit (tools/cosa/freeze.ts:65–82).
+
+  2. Un directorio reemplazado por un enlace oculta un borrado. Al reemplazar
+  contracts/ventas por un enlace a otro directorio, el snapshot sigue el enlace
+  intermedio y lee contracts/ventas/cobrar.md como archivo regular. Git registra
+  esa ruta como borrada. El plan válido queda comprometido en Git, pero freeze
+  devuelve FALLA porque comparó contra una entrada que no existía en esa ruta
+  (tools/cosa/vcs.ts:130–145).
+
+
+  El manifiesto, la CLI y las pruebas apuntan al freezePackage real. El parche
+  mantiene commitAll para run, no cambia las firmas existentes de Vcs ni la
+  ayuda, y concentra las operaciones de Git en Vcs. Las pruebas protegidas
+  comprueban los hooks, el mensaje y las rutas literales, pero no cubren estos
+  dos casos. Corresponde revisar los criterios de aceptación para incluirlos.
+
+
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  tests/acceptance/herramienta/impact-help.test.ts: 12 aprobadas, salida 0.
+
+  - bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun
+  test && bun run cosa scope COSA-008: salida 0; 108 pruebas aprobadas,
+  estructura y alcance conformes, sin secretos detectados.
+
+  - bun run cosa scope COSA-008 --head fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544:
+  alcance conforme, salida 0.
+
+
+  DICTAMEN: desfavorable

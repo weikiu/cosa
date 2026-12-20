@@ -1,0 +1,56 @@
+package: COSA-008
+revision: 9
+attempt: 2
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: 6efb9651962e6acb358c9b9f17c0037fb5a5c85d
+candidate_commit: e34513d44c4538f1e559caee622e028aa72b7265
+context_opened: []
+runtime:
+  name: fx
+  steps: 31
+  tool_calls: 31
+  error: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 2.61
+tokens:
+  input: 572438
+  output: 3423
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  cosa freeze ahora compara HEAD y las referencias de Git sin resolver cadenas
+  simbólicas. Si el oráculo agrega, borra o cambia una referencia, se detiene
+  sin crear la rama ni registrar el congelamiento.
+
+
+  Pasaron las 17 pruebas pedidas, cosa validate, TypeScript y git diff --check.
+  cosa scope COSA-008 aprobó el candidato registrado; comprobé aparte que el
+  parche sin commit solo toca freeze.ts y vcs.ts.
+
+
+  Queda una limitación: con el formato reftable, freeze se detiene antes de
+  ejecutar el oráculo porque no puede comprobar todas las referencias. No hice
+  commits ni toqué archivos protegidos.
