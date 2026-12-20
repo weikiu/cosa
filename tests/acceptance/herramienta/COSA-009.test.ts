@@ -1,5 +1,6 @@
 // ORÁCULO PROTEGIDO de paquete.COSA-009.
 // Fallas del runtime: el adaptador de fx las clasifica y un corte del proveedor no consume intentos.
+// Revisado en r2: la restauración usa las reglas de ignorados de HEAD y no borra nada que existiera antes.
 import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -92,6 +93,67 @@ describe("cosa run ante un corte del proveedor", () => {
     expect(readFileSync(join(root, "src/a.txt"), "utf8")).toBe("a medias\n");
     expect(readFileSync(join(root, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
     expect([...readFileSync(join(root, "src/bin.dat"))]).toEqual([0, 1, 2, 255]);
+  });
+
+  test("la restauración decide con las reglas de ignorados de HEAD y no borra lo que ya existía", () => {
+    // El agente quita la regla que ignora .cosa/: lo local y el parche siguen ahí.
+    const a = frozenRepo();
+    put(a, ".cosa/local.txt", "mío\n");
+    const ra = run(a, "X-1", { runner: scripted((r) => {
+      put(r.cwd, ".gitignore", "");
+      put(r.cwd, "src/a.txt", "a medias\n");
+      return cut("cuota", "HTTP 429");
+    }) });
+    expect(ra.lines.at(-2)).toBe("  parche a medias guardado en .cosa/runs/X-1/r1-interrumpido-01.patch");
+    expect(readFileSync(join(a, ".cosa/local.txt"), "utf8")).toBe("mío\n");
+    expect(patches(a)).toEqual(["r1-interrumpido-01.patch"]);
+    expect(readFileSync(join(a, ".gitignore"), "utf8")).toBe(".cosa/\n");
+    expect(git(a, "status", "--porcelain", "--untracked-files=all")).toBe("");
+    const pa = readFileSync(join(runsDir(a), "r1-interrumpido-01.patch"), "utf8");
+    expect(pa).not.toContain("local.txt");
+
+    // El agente ignora su propio archivo nuevo: igual es un cambio, se guarda y se quita.
+    const b = frozenRepo();
+    run(b, "X-1", { runner: scripted((r) => {
+      put(r.cwd, ".gitignore", ".cosa/\nsrc/oculto.txt\n");
+      put(r.cwd, "src/oculto.txt", "x\n");
+      return cut("cuota", "HTTP 429");
+    }) });
+    expect(existsSync(join(b, "src/oculto.txt"))).toBe(false);
+    expect(git(b, "status", "--porcelain", "--untracked-files=all")).toBe("");
+    git(b, "apply", join(runsDir(b), "r1-interrumpido-01.patch"));
+    expect(readFileSync(join(b, "src/oculto.txt"), "utf8")).toBe("x\n");
+
+    // Un archivo ignorado (exclude local) que ya existía y el agente modificó: no se toca ni va al parche.
+    // Un archivo nuevo que las reglas de HEAD ignoran tampoco se borra.
+    const c = frozenRepo();
+    put(c, ".git/info/exclude", "local.cfg\n*.log\n");
+    put(c, "local.cfg", "a\n");
+    run(c, "X-1", { runner: scripted((r) => {
+      put(r.cwd, "local.cfg", "b\n");
+      put(r.cwd, "traza.log", "t\n");
+      put(r.cwd, "src/a.txt", "a medias\n");
+      return cut("cuota", "HTTP 429");
+    }) });
+    expect(readFileSync(join(c, "local.cfg"), "utf8")).toBe("b\n");
+    expect(readFileSync(join(c, "traza.log"), "utf8")).toBe("t\n");
+    const pc = readFileSync(join(runsDir(c), "r1-interrumpido-01.patch"), "utf8");
+    expect(pc).not.toContain("local.cfg");
+    expect(pc).not.toContain("traza.log");
+    expect(pc).toContain("src/a.txt");
+
+    // El agente deja de ignorar un archivo local editando .git/info/exclude, que nada restaura:
+    // el archivo ya existía antes del intento, así que no se borra ni va al parche.
+    const d = frozenRepo();
+    put(d, ".git/info/exclude", "local.cfg\n");
+    put(d, "local.cfg", "mío\n");
+    run(d, "X-1", { runner: scripted((r) => {
+      put(r.cwd, ".git/info/exclude", "");
+      put(r.cwd, "src/a.txt", "a medias\n");
+      return cut("cuota", "HTTP 429");
+    }) });
+    expect(readFileSync(join(d, "local.cfg"), "utf8")).toBe("mío\n");
+    expect(readFileSync(join(runsDir(d), "r1-interrumpido-01.patch"), "utf8")).not.toContain("local.cfg");
   });
 
   test("sin cambios: cada tipo de corte con su frase y su acción, sin parche", () => {

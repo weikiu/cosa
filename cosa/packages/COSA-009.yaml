@@ -6,8 +6,15 @@
 # libre: por eso el intento interrumpido es un .patch y no un .yaml) y el oráculo de run.
 # Decisión de Edu: el parche a medias se guarda junto a la evidencia y el árbol queda limpio.
 id: COSA-009
-revision: 1
-base_commit: da5dd791fdd7d437966523afd2198e06ebb07d62
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato 6040fdc).
+# El agente quitó la regla que ignora .cosa/ y el proveedor devolvió 429: la restauración
+# corrió git clean con las reglas del agente y borró un archivo local y el propio parche,
+# aunque run anunció que lo había guardado. Regla general: lo que se guarda y lo que se
+# quita se decide con las reglas de ignorados de HEAD; solo se quitan archivos nuevos del
+# intento; el parche se escribe después de restaurar y se comprueba. Base: el candidato de r1.
+revision: 2
+base_commit: 6040fdc33b678ea53612c988865426d76eadecdc
 goal: Que cosa run distinga por qué falló el runtime y que un corte del proveedor (cuota, credenciales, red o proveedor) no consuma intentos ni registre un candidato a medias
 domain: herramienta
 capability: herramienta.ejecutar_paquete
@@ -75,6 +82,7 @@ acceptance:
     - {situación: "error de credenciales, 401, rate limited en stderr, 503, ECONNRESET u otra cosa", resultado: "autenticacion, cuota, proveedor, red o desconocido con su detalle"}
     - {situación: "un HTTP 429 mencionado en otra línea de la respuesta", resultado: "no es falla"}
     - {situación: "corte con cambios", resultado: "bloqueado, parche guardado que git apply reproduce, árbol en HEAD, sin candidato ni evidencia que cuente"}
+    - {situación: "el agente quita o agrega reglas de ignorados, o modifica un ignorado preexistente, y hay un corte", resultado: "decide con las reglas de HEAD: no borra lo que existía ni .cosa/, guarda y quita los archivos nuevos aunque el agente los ignore, y el parche anunciado existe"}
     - {situación: "corte sin cambios, por cada tipo", resultado: "frase y acción exactas, sin parche"}
     - {situación: "corte después de un intento real y run siguiente", resultado: "el intento real queda, los parches se numeran y el siguiente intento es el 2"}
     - {situación: "falla desconocida", resultado: "como antes: sin cambios bloquea con el detalle; con cambios cuenta, y la evidencia lleva failure y error"}
