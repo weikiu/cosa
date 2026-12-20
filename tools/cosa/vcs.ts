@@ -32,6 +32,27 @@ type FileEntry = { mode: "100644" | "100755" | "120000"; content: Buffer };
 /** Tipo y contenido binario por ruta cambiada; undefined representa un borrado. */
 export type FileSnapshot = ReadonlyMap<string, FileEntry | undefined>;
 
+/** Lee la entrada del árbol de trabajo sin seguir enlaces en ningún tramo. */
+export function readWorktreeEntry(root: string, path: string): FileEntry | "directory" | "other" | undefined {
+  try {
+    // lstat solo evita seguir el último tramo: verificá antes cada directorio padre.
+    let parent = root;
+    for (const part of path.split("/").slice(0, -1)) {
+      parent = join(parent, part);
+      if (!lstatSync(parent).isDirectory()) return undefined;
+    }
+    const file = join(root, path);
+    const stat = lstatSync(file);
+    if (stat.isSymbolicLink()) return { mode: "120000", content: readlinkSync(file, { encoding: "buffer" }) };
+    if (stat.isFile()) return { mode: stat.mode & 0o100 ? "100755" : "100644", content: readFileSync(file) };
+    return stat.isDirectory() ? "directory" : "other";
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+
 // Solo para los pasos de congelamiento que pueden disparar hooks.
 const withoutHooks = ["-c", "core.hooksPath=/dev/null"];
 
@@ -132,32 +153,12 @@ export function gitVcs(root: string): FreezeVcs {
       if (!paths) return undefined;
       const snapshot = new Map<string, FileEntry | undefined>();
       for (const path of paths) {
-        const file = join(root, path);
         try {
-          // lstat solo evita seguir el último tramo: verificá antes cada directorio padre.
-          const parts = path.split("/");
-          let parent = root;
-          let hasDirectoryParents = true;
-          for (const part of parts.slice(0, -1)) {
-            parent = join(parent, part);
-            if (!lstatSync(parent).isDirectory()) {
-              hasDirectoryParents = false;
-              break;
-            }
-          }
-          if (!hasDirectoryParents) {
-            snapshot.set(path, undefined);
-            continue;
-          }
-          const stat = lstatSync(file);
-          if (stat.isSymbolicLink()) snapshot.set(path, { mode: "120000", content: readlinkSync(file, { encoding: "buffer" }) });
-          else if (stat.isFile()) snapshot.set(path, { mode: stat.mode & 0o100 ? "100755" : "100644", content: readFileSync(file) });
-          else if (stat.isDirectory() && !path.endsWith("/")) snapshot.set(path, undefined);
-          else return undefined;
-        } catch (error) {
-          const code = (error as NodeJS.ErrnoException).code;
-          if (code !== "ENOENT" && code !== "ENOTDIR") return undefined;
-          snapshot.set(path, undefined);
+          const entry = readWorktreeEntry(root, path);
+          if (entry === "other" || (entry === "directory" && path.endsWith("/"))) return undefined;
+          snapshot.set(path, entry === "directory" ? undefined : entry);
+        } catch {
+          return undefined;
         }
       }
       return snapshot;

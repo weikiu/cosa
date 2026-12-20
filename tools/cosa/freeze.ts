@@ -1,8 +1,8 @@
 import { parse, parseDocument } from "yaml";
 import { runControls } from "./controls";
-import { isFile, matchesAny, PATHS, readText, type Package, type Policy, type Result } from "./model";
+import { matchesAny, PATHS, type Package, type Policy, type Result } from "./model";
 import { validate } from "./validate";
-import { gitVcs, type FileSnapshot, type FreezeVcs } from "./vcs";
+import { gitVcs, readWorktreeEntry, type FileSnapshot, type FreezeVcs } from "./vcs";
 
 function differingPaths(expected: FileSnapshot, actual: FileSnapshot): string[] {
   return [...new Set([...expected.keys(), ...actual.keys()])].filter((path) => {
@@ -31,9 +31,13 @@ function markers(value: unknown, path: string[] = [], ancestors = new Set<object
 export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: { vcs?: FreezeVcs } = {}): Result {
   const fail = (message: string): Result => ({ ok: false, lines: [`FALLA  ${message}`] });
   const pkgPath = `${PATHS.packages}/${id}.yaml`;
-  if (!isFile(root, pkgPath)) return fail(`No existe ${pkgPath}`);
+  const packageEntry = readWorktreeEntry(root, pkgPath);
+  if (packageEntry === undefined) return fail(`No existe ${pkgPath}`);
+  if (typeof packageEntry === "string" || packageEntry.mode === "120000") {
+    return fail(`${pkgPath} no es un archivo regular`);
+  }
 
-  const doc = parseDocument(readText(root, pkgPath));
+  const doc = parseDocument(packageEntry.content.toString("utf8"));
   if (doc.errors.length === 0) {
     const missing = markers(doc.toJS({ mapAsMap: true }));
     if (missing.length) return fail(`Quedan campos sin completar: ${missing.join(", ")}`);
@@ -55,6 +59,10 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   const pending = vcs.pendingSnapshot();
   if (!pending) return fail("No se pudo comprobar freeze_allow en HEAD");
   if (!pending.has(pkgPath)) return fail(`${pkgPath} no tiene cambios para congelar`);
+  const pendingPackage = pending.get(pkgPath);
+  if (pendingPackage?.mode !== packageEntry.mode || !pendingPackage.content.equals(packageEntry.content)) {
+    return fail(`${pkgPath} cambió durante la comprobación: revisalo antes de congelar`);
+  }
 
   const policyText = vcs.readAt(head, PATHS.policy);
   if (policyText === undefined) return fail("No se pudo comprobar freeze_allow en HEAD");
@@ -64,8 +72,8 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
 
   const check = pkg.acceptance.oracle.check;
   const [oracle] = runControls(root, { ...pkg, acceptance: { ...pkg.acceptance, ci_checks: [check] } });
-  if (vcs.resolve("HEAD") !== head || vcs.currentBranch() !== current) {
-    return fail(`El oráculo ${check} cambió la revisión o la rama actual: revisalo antes de congelar`);
+  if (vcs.resolve("HEAD") !== head || vcs.currentBranch() !== current || vcs.hasOperationInProgress()) {
+    return fail(`El oráculo ${check} cambió el estado del control de versiones: revisalo antes de congelar`);
   }
   const afterOracle = vcs.pendingSnapshot();
   if (!afterOracle) return fail(`No se pudieron comprobar los cambios después del oráculo ${check}`);
