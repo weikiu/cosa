@@ -106,8 +106,10 @@ const withoutHooks = ["-c", "core.hooksPath=/dev/null"];
 
 /** Operaciones adicionales para congelar un paquete, sin exigirlas a los demás consumidores. */
 export interface FreezeVcs extends Vcs {
-  /** Referencia completa de la rama actual, o undefined si HEAD está separado. */
+  /** Referencia completa a la que apunta HEAD directamente, o undefined si está separado. */
   currentBranch(): string | undefined;
+  /** HEAD y referencias con sus valores inmediatos, sin resolver cadenas. */
+  referenceSnapshot(): ReferenceSnapshot | undefined;
   /** Comprueba la referencia completa de una rama. */
   branchExists(ref: string): boolean;
   /** Crea una rama con este nombre desde HEAD y pasa a ella. */
@@ -166,8 +168,18 @@ export function gitVcs(root: string): FreezeVcs {
       return git(["rev-parse", "HEAD"]).out.trim();
     },
     currentBranch() {
-      const r = git(["symbolic-ref", "--quiet", "HEAD"]);
+      const r = git(["symbolic-ref", "--quiet", "--no-recurse", "HEAD"]);
       return r.ok ? r.out.trim() : undefined;
+    },
+    referenceSnapshot() {
+      const format = git(["rev-parse", "--show-ref-format"]);
+      // Git anteriores a --show-ref-format imprimen la opción tal cual y usan files.
+      // for-each-ref omite referencias que no resuelven: no sirve como sustituto.
+      if (!format.ok || !["files", "--show-ref-format"].includes(format.out.trim())) return undefined;
+      const common = git(["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+      const dir = git(["rev-parse", "--absolute-git-dir"]);
+      if (!common.ok || !dir.ok) return undefined;
+      return readFilesReferences(common.out.replace(/\n$/, ""), dir.out.replace(/\n$/, ""));
     },
     branchExists(ref) {
       return git(["show-ref", "--verify", "--quiet", ref]).ok;

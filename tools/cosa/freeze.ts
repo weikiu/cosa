@@ -2,7 +2,12 @@ import { parse, parseDocument } from "yaml";
 import { runControls } from "./controls";
 import { matchesAny, PATHS, type Package, type Policy, type Result } from "./model";
 import { validate } from "./validate";
-import { gitVcs, readWorktreeEntry, type FileSnapshot, type FreezeVcs } from "./vcs";
+import { gitVcs, readWorktreeEntry, type FileSnapshot, type FreezeVcs, type ReferenceSnapshot } from "./vcs";
+
+function sameReferences(before: ReferenceSnapshot, after: ReferenceSnapshot | undefined): boolean {
+  if (!after || before.head !== after.head || before.refs.size !== after.refs.size) return false;
+  return [...before.refs].every(([ref, value]) => after.refs.get(ref) === value);
+}
 
 function differingPaths(expected: FileSnapshot, actual: FileSnapshot): string[] {
   return [...new Set([...expected.keys(), ...actual.keys()])].filter((path) => {
@@ -55,7 +60,6 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
     return fail("Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar");
   }
 
-  const current = vcs.currentBranch();
   const pending = vcs.pendingSnapshot();
   if (!pending) return fail("No se pudo comprobar freeze_allow en HEAD");
   if (!pending.has(pkgPath)) return fail(`${pkgPath} no tiene cambios para congelar`);
@@ -70,9 +74,11 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   const outside = [...pending.keys()].filter((path) => !matchesAny(policy.freeze_allow, path)).sort();
   if (outside.length) return fail(`Cambios fuera de freeze_allow: ${outside.join(", ")}`);
 
+  const beforeOracle = vcs.referenceSnapshot();
+  if (!beforeOracle) return fail("No se pudo comprobar el estado del control de versiones antes de congelar");
   const check = pkg.acceptance.oracle.check;
   const [oracle] = runControls(root, { ...pkg, acceptance: { ...pkg.acceptance, ci_checks: [check] } });
-  if (vcs.resolve("HEAD") !== head || vcs.currentBranch() !== current || vcs.hasOperationInProgress()) {
+  if (!sameReferences(beforeOracle, vcs.referenceSnapshot()) || vcs.resolve("HEAD") !== head || vcs.hasOperationInProgress()) {
     return fail(`El oráculo ${check} cambió el estado del control de versiones: revisalo antes de congelar`);
   }
   const afterOracle = vcs.pendingSnapshot();
@@ -84,9 +90,10 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
 
   const branch = `cosa/${id}`;
   const branchRef = `refs/heads/${branch}`;
-  if (current !== branchRef && vcs.branchExists(branchRef)) return fail(`La rama ${branch} ya existe y no es la actual`);
+  const onBranch = beforeOracle.head === `ref: ${branchRef}`;
+  if (!onBranch && beforeOracle.refs.has(branchRef)) return fail(`La rama ${branch} ya existe y no es la actual`);
 
-  if (current !== branchRef && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
+  if (!onBranch && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
   const message = `${id} r${pkg.revision}: congelar paquete, contrato y oráculo`;
   const commit = vcs.commitFreeze(message);
   const failedCommit = () => fail(`No se pudo registrar el congelamiento de ${id}`);
