@@ -83,9 +83,10 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   if (oracle?.result !== "fallido") return fail(`No se pudo ejecutar el oráculo ${check}`);
 
   const branch = `cosa/${id}`;
-  if (current !== branch && vcs.branchExists(branch)) return fail(`La rama ${branch} ya existe y no es la actual`);
+  const branchRef = `refs/heads/${branch}`;
+  if (current !== branchRef && vcs.branchExists(branchRef)) return fail(`La rama ${branch} ya existe y no es la actual`);
 
-  if (current !== branch && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
+  if (current !== branchRef && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);
   const message = `${id} r${pkg.revision}: congelar paquete, contrato y oráculo`;
   const commit = vcs.commitFreeze(message);
   const failedCommit = () => fail(`No se pudo registrar el congelamiento de ${id}`);

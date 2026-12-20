@@ -58,8 +58,11 @@ const withoutHooks = ["-c", "core.hooksPath=/dev/null"];
 
 /** Operaciones adicionales para congelar un paquete, sin exigirlas a los demás consumidores. */
 export interface FreezeVcs extends Vcs {
+  /** Referencia completa de la rama actual, o undefined si HEAD está separado. */
   currentBranch(): string | undefined;
-  branchExists(branch: string): boolean;
+  /** Comprueba la referencia completa de una rama. */
+  branchExists(ref: string): boolean;
+  /** Crea una rama con este nombre desde HEAD y pasa a ella. */
   createAndSwitchBranch(branch: string): boolean;
   /** Hay una operación a medio terminar o archivos sin resolver. */
   hasOperationInProgress(): boolean;
@@ -115,11 +118,11 @@ export function gitVcs(root: string): FreezeVcs {
       return git(["rev-parse", "HEAD"]).out.trim();
     },
     currentBranch() {
-      const r = git(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      const r = git(["symbolic-ref", "--quiet", "HEAD"]);
       return r.ok ? r.out.trim() : undefined;
     },
-    branchExists(branch) {
-      return git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).ok;
+    branchExists(ref) {
+      return git(["show-ref", "--verify", "--quiet", ref]).ok;
     },
     createAndSwitchBranch(branch) {
       return git([...withoutHooks, "switch", "-c", branch]).ok;
