@@ -51,6 +51,7 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
     return fail("Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar");
   }
 
+  const current = vcs.currentBranch();
   const pending = vcs.pendingSnapshot();
   if (!pending) return fail("No se pudo comprobar freeze_allow en HEAD");
   if (!pending.has(pkgPath)) return fail(`${pkgPath} no tiene cambios para congelar`);
@@ -63,6 +64,9 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
 
   const check = pkg.acceptance.oracle.check;
   const [oracle] = runControls(root, { ...pkg, acceptance: { ...pkg.acceptance, ci_checks: [check] } });
+  if (vcs.resolve("HEAD") !== head || vcs.currentBranch() !== current) {
+    return fail(`El oráculo ${check} cambió la revisión o la rama actual: revisalo antes de congelar`);
+  }
   const afterOracle = vcs.pendingSnapshot();
   if (!afterOracle) return fail(`No se pudieron comprobar los cambios después del oráculo ${check}`);
   const oracleChanges = differingPaths(pending, afterOracle);
@@ -71,7 +75,6 @@ export function freezePackage(root: string, id: string, { vcs = gitVcs(root) }: 
   if (oracle?.result !== "fallido") return fail(`No se pudo ejecutar el oráculo ${check}`);
 
   const branch = `cosa/${id}`;
-  const current = vcs.currentBranch();
   if (current !== branch && vcs.branchExists(branch)) return fail(`La rama ${branch} ya existe y no es la actual`);
 
   if (current !== branch && !vcs.createAndSwitchBranch(branch)) return fail(`No se pudo crear la rama ${branch}`);

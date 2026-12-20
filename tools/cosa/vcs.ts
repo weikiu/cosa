@@ -134,6 +134,21 @@ export function gitVcs(root: string): FreezeVcs {
       for (const path of paths) {
         const file = join(root, path);
         try {
+          // lstat solo evita seguir el último tramo: verificá antes cada directorio padre.
+          const parts = path.split("/");
+          let parent = root;
+          let hasDirectoryParents = true;
+          for (const part of parts.slice(0, -1)) {
+            parent = join(parent, part);
+            if (!lstatSync(parent).isDirectory()) {
+              hasDirectoryParents = false;
+              break;
+            }
+          }
+          if (!hasDirectoryParents) {
+            snapshot.set(path, undefined);
+            continue;
+          }
           const stat = lstatSync(file);
           if (stat.isSymbolicLink()) snapshot.set(path, { mode: "120000", content: readlinkSync(file, { encoding: "buffer" }) });
           else if (stat.isFile()) snapshot.set(path, { mode: stat.mode & 0o100 ? "100755" : "100644", content: readFileSync(file) });
