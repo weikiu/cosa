@@ -3,7 +3,7 @@
 // saber qué rutas cambiaron entre dos revisiones y leer un archivo en una revisión.
 // Cualquier sistema que las ofrezca sirve; `gitVcs` es la implementación incluida.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Vcs {
@@ -50,6 +50,54 @@ export function readWorktreeEntry(root: string, path: string): FileEntry | "dire
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return undefined;
     throw error;
+  }
+}
+
+export type ReferenceSnapshot = {
+  /** `ref: <destino inmediato>` o el identificador de objeto si HEAD está separado. */
+  head: string;
+  refs: ReadonlyMap<string, string>;
+};
+
+function readGitRef(path: string): string {
+  // Git admite también enlaces de filesystem con destino refs/... como referencias simbólicas.
+  if (lstatSync(path).isSymbolicLink()) {
+    const target = readlinkSync(path);
+    if (target.startsWith("refs/")) return `ref: ${target}`;
+  }
+  return readFileSync(path, "utf8").trimEnd().replace(/^ref:\s*/, "ref: ");
+}
+
+function readFilesReferences(commonDir: string, gitDir: string): ReferenceSnapshot | undefined {
+  const refs = new Map<string, string>();
+  const perWorktree = (ref: string) => /^refs\/(bisect|rewritten|worktree)\//.test(ref);
+  try {
+    // Las referencias sueltas prevalecen sobre packed-refs; las líneas ^ son
+    // objetos pelados de etiquetas anotadas, no referencias adicionales.
+    const packed = join(commonDir, "packed-refs");
+    if (existsSync(packed)) {
+      for (const line of readFileSync(packed, "utf8").split("\n")) {
+        if (!line || line.startsWith("#") || line.startsWith("^")) continue;
+        const [oid, ref] = line.split(" ");
+        if (!oid || !ref) return undefined;
+        if (commonDir === gitDir || !perWorktree(ref)) refs.set(ref, oid);
+      }
+    }
+
+    function readLoose(dir: string, prefix: string, include: (ref: string) => boolean): void {
+      for (const entry of readdirSync(join(dir, prefix), { withFileTypes: true })) {
+        if (entry.name.startsWith(".") || entry.name.endsWith(".lock")) continue;
+        const ref = `${prefix}/${entry.name}`;
+        if (entry.isDirectory()) readLoose(dir, ref, include);
+        else if (include(ref)) refs.set(ref, readGitRef(join(dir, ref)));
+      }
+    }
+
+    if (existsSync(join(commonDir, "refs"))) readLoose(commonDir, "refs", (ref) => commonDir === gitDir || !perWorktree(ref));
+    if (commonDir !== gitDir && existsSync(join(gitDir, "refs"))) readLoose(gitDir, "refs", perWorktree);
+    return { head: readGitRef(join(gitDir, "HEAD")), refs };
+  } catch {
+    return undefined;
   }
 }
 
