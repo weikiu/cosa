@@ -3,7 +3,8 @@
 // saber qué rutas cambiaron entre dos revisiones y leer un archivo en una revisión.
 // Cualquier sistema que las ofrezca sirve; `gitVcs` es la implementación incluida.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export interface Vcs {
@@ -124,7 +125,15 @@ export interface FreezeVcs extends Vcs {
   recordedMessage(commit: string): string | undefined;
 }
 
-export function gitVcs(root: string): FreezeVcs {
+/** Operaciones adicionales para guardar y deshacer un intento interrumpido. */
+export interface RunVcs extends Vcs {
+  /** Parche aplicable sobre HEAD, con archivos nuevos y binarios, sin tocar el índice real. */
+  worktreePatch(): Buffer | undefined;
+  /** Restaura el índice y el árbol a HEAD sin quitar archivos ignorados. */
+  restoreWorktree(): boolean;
+}
+
+export function gitVcs(root: string): FreezeVcs & RunVcs {
   const git = (args: string[]) => {
     const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
     return { ok: r.status === 0, out: r.stdout ?? "" };
@@ -166,6 +175,27 @@ export function gitVcs(root: string): FreezeVcs {
       git(["add", "-A"]);
       git(["commit", "-q", "-m", message]);
       return git(["rev-parse", "HEAD"]).out.trim();
+    },
+    worktreePatch() {
+      const dir = mkdtempSync(join(tmpdir(), "cosa-patch-"));
+      try {
+        // Un índice temporal agrega los archivos nuevos sin modificar lo que dejó el runtime.
+        const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
+        const snapshot = (args: string[]) => spawnSync("git", args, { cwd: root, env, maxBuffer: Infinity });
+        if (snapshot(["read-tree", "HEAD"]).status !== 0 || snapshot(["add", "-A"]).status !== 0) return undefined;
+        const diff = snapshot(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--no-color",
+          "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", "HEAD", "--"]);
+        return diff.status === 0 ? diff.stdout : undefined;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    restoreWorktree() {
+      // Primero se desindexan las altas para que clean pueda aplicar las reglas de ignorados.
+      return git(["restore", "--source=HEAD", "--staged", "--", "."]).ok
+        && git(["clean", "-fd", "--", "."]).ok
+        && git(["restore", "--source=HEAD", "--worktree", "--", "."]).ok
+        && this.isClean();
     },
     currentBranch() {
       const r = git(["symbolic-ref", "--quiet", "--no-recurse", "HEAD"]);

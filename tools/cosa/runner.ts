@@ -10,6 +10,9 @@ export interface AgentRequest {
   timeoutMs: number;
 }
 
+export type FailureKind = "cuota" | "autenticacion" | "proveedor" | "red" | "tiempo" | "no_instalado" | "desconocido";
+export interface AgentFailure { kind: FailureKind; detail: string }
+
 export interface AgentRun {
   /** El runtime terminó sin error. No dice nada sobre la calidad del trabajo. */
   ok: boolean;
@@ -23,6 +26,8 @@ export interface AgentRun {
   tokens: { input: number | null; output: number | null };
   /** null cuando el runtime no informa costo. */
   costUsd: number | null;
+  /** Opcional para los runners anteriores a la clasificación de fallas. */
+  failure?: AgentFailure;
   error?: string;
   durationMs: number;
 }
@@ -36,6 +41,22 @@ interface FxJson {
   output?: string; final_output?: string; exit_code?: number; model?: string; session_id?: string;
   steps?: number; tool_calls?: unknown[]; usage?: { input_tokens: number | null; output_tokens: number | null };
   error?: string;
+}
+
+// El orden importa incluso cuando las señales vienen de fuentes distintas.
+const failureSignals: [FailureKind, RegExp][] = [
+  ["cuota", /\bHTTP\s+429\b|usage_limit_reached|\brate limit(?:ed)?\b/i],
+  ["autenticacion", /\bHTTP\s+40[13]\b|MissingCredentials|\bunauthorized\b/i],
+  ["proveedor", /\bHTTP\s+5\d{2}\b|\boverloaded\b/i],
+  ["red", /ECONNRESET|ENOTFOUND|ECONNREFUSED|\bfetch failed\b|\bnetwork\b/i],
+];
+
+function classify(details: string[], fallback: string): AgentFailure {
+  for (const [kind, signal] of failureSignals) {
+    const detail = details.find((text) => signal.test(text));
+    if (detail) return { kind, detail };
+  }
+  return { kind: "desconocido", detail: details.find(Boolean) || fallback };
 }
 
 /** Ejecuta al agente con `fx ask --json`. Cada llamada es una sesión nueva y no se guarda. */
@@ -53,23 +74,41 @@ export function fxRunner(binary = process.env.COSA_FX ?? "fx"): Runner {
       const empty = { output: "", model: model ?? "", session: "", steps: null, toolCalls: null, tokens: { input: null, output: null }, costUsd: null, durationMs };
       if (r.error) {
         const code = (r.error as NodeJS.ErrnoException).code;
-        const error = code === "ENOENT" ? `No se encontró "${binary}". Instalar fx (https://fx.sh) o definir COSA_FX.`
-          : code === "ETIMEDOUT" ? "Tiempo agotado" : String(r.error.message);
-        return { ok: false, ...empty, error };
+        const failure: AgentFailure = code === "ENOENT"
+          ? { kind: "no_instalado", detail: `No se encontró "${binary}". Instalar fx (https://fx.sh) o definir COSA_FX.` }
+          : code === "ETIMEDOUT" ? { kind: "tiempo", detail: "Tiempo agotado" }
+          : { kind: "desconocido", detail: r.error.message || "No se pudo ejecutar fx" };
+        return { ok: false, ...empty, failure, error: failure.detail };
       }
+      const stderr = r.status !== 0 ? r.stderr.trim() : "";
       let json: FxJson;
-      try { json = JSON.parse(r.stdout.trim().split("\n").at(-1) ?? ""); }
-      catch { return { ok: false, ...empty, error: `Salida no reconocida de fx: ${(r.stderr || r.stdout).slice(-300)}` }; }
+      try {
+        json = JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "");
+        if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error();
+      } catch {
+        const text = (r.stderr.trim() || r.stdout.trim()).slice(-300);
+        const failure = classify([stderr], `Salida no reconocida de fx${text ? `: ${text}` : ""}`);
+        return { ok: false, ...empty, failure, error: failure.detail };
+      }
+      const output = json.final_output || json.output || "";
+      const lastLine = (json.final_output ?? output).trimEnd().split("\n").at(-1) ?? "";
+      const marker = lastLine.indexOf("API request failed");
+      const finalError = marker === -1 ? "" : lastLine.slice(marker);
+      const jsonError = json.error?.trim() ?? "";
+      const ok = r.status === 0 && (json.exit_code ?? 0) === 0 && !jsonError && !finalError;
+      const failure = ok ? undefined : classify([jsonError, finalError, stderr],
+        output.trim() || `fx terminó con ${r.signal ? `la señal ${r.signal}` : `código ${r.status || json.exit_code || 0}`}`);
       return {
-        ok: r.status === 0 && !json.error,
-        output: json.final_output || json.output || "",
+        ok,
+        output,
         model: json.model || model || "",
         session: json.session_id ?? "",
         steps: json.steps ?? null,
         toolCalls: json.tool_calls?.length ?? null,
         tokens: { input: json.usage?.input_tokens ?? null, output: json.usage?.output_tokens ?? null },
         costUsd: null, // fx ask no informa costo
-        error: json.error,
+        failure,
+        error: failure?.detail,
         durationMs,
       };
     },

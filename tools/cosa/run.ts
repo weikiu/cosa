@@ -1,11 +1,13 @@
 // Capacidad: herramienta.ejecutar_paquete — ciclo implementar → controlar → reparar o escalar
 // (secciones 4, 5 y 8). Lanza al implementador con un runtime de agentes y hace cumplir
 // los límites de intentos y tiempo del perfil de presupuesto.
-import { controlsSummary, environment, readEvidence, runControls, writeEvidence, type ControlResult } from "./controls";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { controlsSummary, environment, readEvidence, runControls, runsDir, writeEvidence, type ControlResult } from "./controls";
 import { PATHS, isFile, readYaml, type Package, type Profile, type Result } from "./model";
-import { fxRunner, type Runner } from "./runner";
+import { fxRunner, type AgentFailure, type AgentRun, type FailureKind, type Runner } from "./runner";
 import { scope } from "./scope";
-import { gitVcs, type Vcs } from "./vcs";
+import { gitVcs, type RunVcs, type Vcs } from "./vcs";
 
 export interface RunOptions {
   model?: string;
@@ -36,6 +38,37 @@ function implementerPrompt(pkg: Package, failures: ControlResult[]): string {
     "Este es un intento de REPARACIÓN. Tu parche anterior ya está registrado en el árbol de trabajo.",
     "Corregí solo lo necesario para que estos controles aprueben, sin ampliar el alcance:", "", evidence,
   ].join("\n");
+}
+
+function interruption(kind: FailureKind, runtime: string, id: string): [reason: string, action: string] | undefined {
+  switch (kind) {
+    case "cuota": return [`el proveedor de ${runtime} alcanzó su límite de uso`, `Volvé a correr cosa run ${id} cuando se renueve la cuota.`];
+    case "autenticacion": return [`el proveedor de ${runtime} rechazó las credenciales`, `Revisá el inicio de sesión de ${runtime} y volvé a correr cosa run ${id}.`];
+    case "red": return [`no se pudo conectar con el proveedor de ${runtime}`, `Revisá la conexión y volvé a correr cosa run ${id}.`];
+    case "proveedor": return [`el proveedor de ${runtime} falló`, `Volvé a correr cosa run ${id} más tarde.`];
+  }
+}
+
+function canRestore(vcs: Vcs): vcs is RunVcs {
+  return "worktreePatch" in vcs && typeof vcs.worktreePatch === "function"
+    && "restoreWorktree" in vcs && typeof vcs.restoreWorktree === "function";
+}
+
+function saveInterruptedPatch(root: string, pkg: Package, runtime: string, agent: AgentRun, failure: AgentFailure, patch: Buffer): string {
+  const dir = runsDir(root, pkg.id);
+  mkdirSync(dir, { recursive: true });
+  let n = 1;
+  let file: string;
+  do {
+    file = join(dir, `r${pkg.revision}-interrumpido-${String(n++).padStart(2, "0")}.patch`);
+  } while (existsSync(file));
+  const metadata = {
+    runtime, model: agent.model, kind: failure.kind, detail: failure.detail,
+    tokens: agent.tokens, minutes: agent.durationMs / 60_000,
+  };
+  const header = Object.entries(metadata).map(([key, value]) => `# ${key}: ${JSON.stringify(value)}\n`).join("");
+  writeFileSync(file, Buffer.concat([Buffer.from(header), patch]), { flag: "wx", mode: 0o600 });
+  return relative(root, file);
 }
 
 export function run(root: string, id: string | undefined, opts: RunOptions = {}): RunResult {
@@ -72,15 +105,40 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
 
   while (attempt < profile.attempts_max) {
     if (spentMs >= budgetMs) return stop("escalar", `ESCALAR: se agotó el tiempo del perfil (${profile.minutes_max} min).`);
-    attempt++;
-    say(`\nIntento ${attempt}/${profile.attempts_max}${failures.length ? " (reparación)" : ""}`);
+    say(`\nIntento ${attempt + 1}/${profile.attempts_max}${failures.length ? " (reparación)" : ""}`);
 
     const agent = runner.run({ cwd: root, prompt: implementerPrompt(pkg, failures), model: opts.model, timeoutMs: budgetMs - spentMs });
     const changed = !vcs.isClean();
+    const failure = agent.ok ? undefined : agent.failure;
+    const detail = agent.ok ? null : failure?.detail ?? agent.error ?? null;
+    const cut = failure && interruption(failure.kind, runner.name, pkg.id);
+    if (cut) {
+      const [reason, action] = cut;
+      say(`INTERRUMPIDO: ${reason} (${failure.detail})`);
+      if (changed) {
+        let saved: string | undefined;
+        try {
+          if (canRestore(vcs)) {
+            const patch = vcs.worktreePatch();
+            if (patch) {
+              saved = saveInterruptedPatch(root, pkg, runner.name, agent, failure, patch);
+              say(`  parche a medias guardado en ${saved}`);
+              if (!vcs.restoreWorktree()) throw new Error();
+            }
+          }
+          if (!saved) throw new Error();
+        } catch {
+          say(saved ? "  No se pudo restaurar completamente el árbol de trabajo."
+            : "  No se pudo guardar el parche; no se intentó restaurar el árbol de trabajo.");
+        }
+      }
+      return stop("bloqueado", `El intento no cuenta. ${action}`);
+    }
     if (!agent.ok && !changed) {
       // El runtime no llegó a trabajar: no es un intento del implementador.
-      return stop("bloqueado", `El runtime "${runner.name}" falló sin producir cambios: ${agent.error ?? "error desconocido"}`);
+      return stop("bloqueado", `El runtime "${runner.name}" falló sin producir cambios: ${detail ?? "error desconocido"}`);
     }
+    attempt++;
     const candidate = changed ? vcs.commitAll(`${pkg.id}: intento ${attempt} del implementador`) : vcs.resolve("HEAD")!;
     say(`  candidato ${candidate.slice(0, 10)}${changed ? "" : " (sin cambios)"}`);
 
@@ -102,7 +160,9 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
       package: pkg.id, revision: pkg.revision, attempt, role: "implementador",
       model: agent.model, session: agent.session,
       base_commit: pkg.base_commit, candidate_commit: candidate,
-      context_opened: [], runtime: { name: runner.name, steps: agent.steps, tool_calls: agent.toolCalls, error: agent.error ?? null },
+      context_opened: [], runtime: {
+        name: runner.name, steps: agent.steps, tool_calls: agent.toolCalls, error: detail, failure: failure?.kind ?? null,
+      },
       commands: controls.map((c) => c.command), environment: environment(),
       controls: controlsSummary(controls),
       duration_minutes: Math.round(durationMs / 600) / 100,
