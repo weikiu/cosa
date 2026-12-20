@@ -61,3 +61,10 @@ capabilities:
     contract: contracts/herramienta/crear_paquete.md
     checks: [contract.herramienta.nuevo]
     dependencies: []
+  - id: herramienta.congelar_paquete
+    summary: Comprueba que un paquete esté listo y lo congela en su rama
+    visibility: public
+    entrypoint: tools/cosa/freeze.ts
+    contract: contracts/herramienta/congelar_paquete.md
+    checks: [contract.herramienta.congelar]
+    dependencies: []

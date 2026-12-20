@@ -1,0 +1,158 @@
+# Descubrimiento: segunda mitad del pendiente 19 de docs/FASE-2.md (cosa freeze), tras
+# cosa new en COSA-007. `cosa find congelar rama commit` no devuelve ninguna capacidad que
+# cree ramas ni commitee: run y verify commitean el parche del implementador, no el
+# congelamiento. Leídos: manifests/herramienta.yaml, tools/cosa/vcs.ts (la interfaz Vcs no
+# tiene operaciones de rama), tools/cosa/validate.ts, tools/cosa/scope.ts, tools/cosa/controls.ts
+# (cómo se corre un check), cosa/policy.yaml (freeze_allow) y el oráculo de la ayuda, que
+# este congelamiento revisa para sumar la línea de `cosa freeze`.
+#
+# Este paquete se congela a mano: cosa freeze todavía no existe.
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato 27d8663).
+# Con una fusión en curso, freeze creaba un commit con dos padres; y una ruta con acento
+# pasaba freeze pero cosa scope la rechazaba, porque changedPaths recibe de git la ruta
+# entre comillas y escapada (defecto previo de gitVcs, que también afecta a trackedFiles).
+# El contrato suma dos reglas, no casos: ninguna operación del control de versiones en
+# curso, y toda ruta de Vcs es literal. El preserve de r1 prohibía cambiar el
+# comportamiento de Vcs; ahora exige rutas literales. Base: el candidato de r1.
+id: COSA-008
+#
+# Revisión 3, aprobada por Edu: dictamen desfavorable a la revisión 2 (candidato 4510474).
+# Con cosa/packages/<ID>.yaml ignorado (.git/info/exclude), freeze anunciaba el
+# congelamiento pero el commit no incluía el paquete, y cosa scope fallaba después. El
+# contrato de r1 y r2 no exigía que el paquete estuviera entre los cambios. Suma esa regla
+# (un ignorado no es un cambio) y una postcondición: ok garantiza que el commit contiene
+# el paquete y los cambios comprobados. Base: el candidato de r2.
+#
+# Revisión 4, aprobada por Edu: dictamen desfavorable a la revisión 3 (candidato 2ebfa49).
+# Un oráculo que reescribe el paquete al correr hacía que freeze registrara un contenido
+# que nunca comprobó: la postcondición de r3 comparaba rutas, no contenido. Antes de
+# congelar, el planificador hizo una pasada buscando dónde se separan lo comprobado y lo
+# registrado: solo el comando del oráculo y los hooks del control de versiones corren
+# entre ambos. El contrato fija la regla general (lo comprobado es lo registrado), una
+# regla 8 para el oráculo y una postcondición por contenido que cubre los hooks.
+# Base: el candidato de r3.
+#
+# Revisión 5, aprobada por Edu: dictamen desfavorable a la revisión 4 (candidato 1f99d3d).
+# Un hook pre-commit cambió un archivo por un enlace con el mismo texto, y un commit-msg
+# cambió el mensaje; la postcondición no veía ninguno de los dos. En lugar de describir
+# más comparaciones, r5 elimina la clase: el commit se registra sin ejecutar hooks, y la
+# entrada comparada incluye su tipo (regular, ejecutable, enlace). Edu fijó de antemano:
+# si r5 recibe otro desfavorable por un borde cuya única vía es la configuración local de
+# la persona, se acepta como pendiente sin r6. Base: el candidato de r4.
+#
+# Revisión 6, aprobada por Edu: dictamen desfavorable a la revisión 5 (candidato fb8e5dc),
+# con dos bordes reproducibles con git sin configuración especial, así que no aplica la
+# condición de r5. Un oráculo que crea un commit vacío movía HEAD sin cambiar el árbol, y
+# freeze creaba la rama y registraba sobre el padre equivocado. Y una carpeta cambiada por
+# un enlace se leía siguiendo el enlace. Dos reglas generales: el estado comprobado incluye
+# la revisión y la rama actual, y ninguna ruta se lee siguiendo enlaces en ningún tramo.
+# Base: el candidato de r5.
+#
+# Revisión 7, aprobada por Edu: dictamen desfavorable a la revisión 6 (candidato a7959d9).
+# Un oráculo que deja una fusión abierta con un commit vacío no movía HEAD ni las
+# entradas, y freeze registraba un commit con dos padres; y un paquete que es un enlace a
+# un YAML ignorado se validaba por su destino pero se registraba solo el enlace. En vez de
+# otro caso: tras el oráculo se recomprueba todo el estado del control de versiones de las
+# reglas 4 y 5 (HEAD, rama, operación en curso), y el paquete tiene que ser un archivo
+# regular, leído de la misma entrada que se registra. Base: el candidato de r6.
+#
+# Revisión 8, aprobada por Edu: dictamen desfavorable a la revisión 7 (candidato d70fb10).
+# Con una etiqueta homónima de la rama cosa/<ID>, git abrevia la rama actual como
+# heads/cosa/<ID> y freeze rechazaba la revisión 2 como rama ajena. Falla del lado seguro,
+# pero Edu pidió r8. Regla general: una rama se identifica por su referencia completa,
+# nunca por un nombre abreviado. Base: el candidato de r7.
+#
+# Revisión 9, aprobada por Edu: dictamen desfavorable a la revisión 8 (candidato 6efb965).
+# Un oráculo apuntó HEAD a refs/heads/alias, simbólica hacia main: al resolver la cadena,
+# rama y commit eran los mismos y freeze no vio el cambio. Regla general: el estado del
+# control de versiones es HEAD tal como está escrito más todas las referencias con su
+# valor sin seguirlas; cualquier referencia agregada, borrada o cambiada por el oráculo
+# corta. Base: el candidato de r8.
+revision: 9
+base_commit: 6efb9651962e6acb358c9b9f17c0037fb5a5c85d
+goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
+domain: herramienta
+capability: herramienta.congelar_paquete
+read_first:
+  - manifests/herramienta.yaml
+  - contracts/herramienta/congelar_paquete.md
+  - tests/acceptance/herramienta/freeze.test.ts
+  - tests/acceptance/herramienta/freeze-fixture.ts
+  - tests/acceptance/herramienta/impact-help.test.ts
+write_allowlist:
+  - tools/cosa/freeze.ts
+  - tools/cosa/vcs.ts
+  - tools/cosa/cli.ts
+  - manifests/herramienta.yaml
+work_test:
+  required: false
+  reason: El oráculo cubre el congelamiento completo, cada regla incumplida sin efectos, los marcadores, la revisión 2 y la CLI con su ayuda.
+out_of_scope:
+  - empujar la rama, abrir pull requests o lanzar cosa run
+  - cambiar cosa new, cosa scope, cosa run o cosa verify
+  - rechazar marcadores en cosa validate
+  - firmar commits desde la herramienta (se usa la configuración del repositorio)
+  - tools/cosa/model.ts, tools/cosa/validate.ts y tools/cosa/controls.ts, que se usan sin editarse
+reuse:
+  decision: crear
+  searched:
+    terms: [congelar, rama, commit, paquete]
+    domains: [pedidos, pedidos.cotizacion, pedidos.confirmacion, promociones, herramienta]
+  candidates:
+    - capability: herramienta.crear_paquete
+      verdict: descartar
+      reason: Su contrato excluye congelar, crear ramas y commitear
+    - capability: herramienta.comprobar_alcance
+      verdict: descartar
+      reason: Comprueba el congelamiento después; freeze no la llama, pero el oráculo verifica que la deja conforme
+    - capability: herramienta.validar_estructura
+      verdict: usar
+      reason: freeze llama a validate(root) para la regla 3
+  note: "Capacidad pública nueva herramienta.congelar_paquete en manifests/herramienta.yaml (entrypoint tools/cosa/freeze.ts, contrato contracts/herramienta/congelar_paquete.md, checks [contract.herramienta.congelar], sin dependencias entre dominios). La interfaz Vcs suma las operaciones que falten (rama actual, existencia de rama, crear y pasar a una rama, cambios sin registrar) en gitVcs; freeze no llama a git directamente. En cli.ts: case freeze y la línea de ayuda exacta del oráculo."
+contract:
+  input: Identificador de un paquete planificado en el árbol de trabajo
+  output: "Rama cosa/<ID> con un commit de congelamiento sobre base_commit y tres líneas exactas"
+  errors: "Diez reglas (la 8 cubre revisión, rama y entradas), más la postcondición por contenido tras el commit; evaluadas en orden; cada una con su línea FALLA y sin crear ramas, cambiar de rama ni commitear"
+  effects: Crea la rama si no existe, pasa a ella, registra un commit y corre el comando del oráculo; no empuja
+setup:
+  - bun install --frozen-lockfile
+preserve:
+  - Todos los comandos existentes se comportan igual
+  - La ayuda cambia solo en la línea de cosa freeze, según el oráculo revisado
+  - commitAll conserva su comportamiento para cosa run (registrar sin hooks es solo del congelamiento)
+  - Las operaciones existentes de Vcs no cambian de firma; changedPaths y trackedFiles cambian solo en devolver rutas literales (regla Rutas del contrato)
+  - Usa el control de versiones solo a través de la interfaz Vcs
+allowed_operations:
+  - leer los archivos de read_first y de write_allowlist, y tools/cosa/model.ts, tools/cosa/validate.ts, tools/cosa/controls.ts, tools/cosa/scope.ts y cosa/policy.yaml
+  - editar los archivos de write_allowlist y crear tools/cosa/freeze.ts
+  - ejecutar los comandos de acceptance.commands
+acceptance:
+  oracle:
+    check: contract.herramienta.congelar
+  cases:
+    - {situación: paquete listo en main, resultado: "rama cosa/<ID>, un commit sobre la base con todo lo planificado, árbol limpio, scope conforme y tres líneas"}
+    - {situación: "valores que son marcadores <…>", resultado: "FALLA con sus rutas en orden del documento y nada tocado"}
+    - {situación: "texto que solo contiene <…>", resultado: "no es marcador"}
+    - {situación: "sin paquete, estructura no conforme, base vieja, cambios fuera de freeze_allow (de HEAD), oráculo que ya pasa, rama ajena", resultado: "FALLA exacta, una línea y nada tocado"}
+    - {situación: "fusión o cherry-pick en curso (cualquier operación a medio terminar)", resultado: "FALLA exacta, nada tocado y nunca un commit con dos padres"}
+    - {situación: "el oráculo agrega, borra o cambia archivos al correr (pase o falle)", resultado: "FALLA con las rutas, sin rama ni commit"}
+    - {situación: "hooks pre-commit, prepare-commit-msg o commit-msg, en .git/hooks o en core.hooksPath", resultado: "no corren; el commit tiene las entradas comprobadas y el mensaje exacto"}
+    - {situación: "el oráculo cambia un archivo por un enlace con el mismo texto o le agrega permiso de ejecución", resultado: "FALLA de la regla 8 con la ruta"}
+    - {situación: "el oráculo crea un commit (vacío o no), cambia de rama o deja una fusión abierta, pase o falle", resultado: "FALLA de la regla 8 por el estado del control de versiones, sin crear cosa/<ID> ni registrar el congelamiento"}
+    - {situación: "el oráculo apunta HEAD a una referencia simbólica que llega al mismo commit, o crea, borra o mueve cualquier rama o etiqueta", resultado: "FALLA de la regla 8 por el estado del control de versiones"}
+    - {situación: "el paquete es un enlace, aunque apunte a un YAML válido", resultado: "FALLA de la regla 1: no es un archivo regular, nada tocado"}
+    - {situación: "una carpeta cambiada por un enlace, antes o durante el oráculo", resultado: "se lee sin seguir el enlace: congela el enlace y el borrado, o FALLA de la regla 8 con ambas rutas"}
+    - {situación: "paquete ignorado (.git/info/exclude, .gitignore)", resultado: "FALLA exacta y nada tocado; ok nunca sin el paquete en el commit"}
+    - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}
+    - {situación: revisión 2 en la rama cosa/<ID>, resultado: "commit sobre el candidato anterior en la misma rama"}
+    - {situación: "una etiqueta con el mismo nombre que la rama cosa/<ID>", resultado: "r1 y r2 congelan en refs/heads/cosa/<ID>; la regla 10 mira solo ramas"}
+    - {situación: CLI, resultado: "0 al congelar, 1 al fallar, uso sin <ID>"}
+    - {situación: cosa help, resultado: "incluye la línea de cosa freeze después de cosa new"}
+  ci_checks: [scope, manifests, contract.herramienta.congelar, contract.herramienta.impacto.ayuda, regression, security]
+  commands:
+    local: bun test tests/acceptance/herramienta/freeze.test.ts tests/acceptance/herramienta/impact-help.test.ts
+    ci: bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun test && bun run cosa scope COSA-008
+deliver: [parche, comprobaciones ejecutadas, resultados, límites alcanzados]
+budgets: economico@1
+stop_if: [contrato contradictorio, ruta adicional, dependencia no autorizada, límite agotado]

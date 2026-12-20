@@ -2,6 +2,7 @@
 import { context, find, tree } from "./discover";
 import { impact } from "./impact";
 import { newPackage } from "./new";
+import { freezePackage } from "./freeze";
 import type { Result } from "./model";
 import { scope, scopePrincipal } from "./scope";
 import { run } from "./run";
@@ -20,6 +21,7 @@ const HELP = `cosa — herramienta de la semilla COSA v0.1
   cosa impact <capacidad>         Consumidores directos y transitivos de una capacidad
   cosa new <ID> --capability <capacidad> --edit <ruta>
                                   Borrador de paquete, oráculo y check para planificar
+  cosa freeze <ID>                Congela un paquete listo en la rama cosa/<ID>
   cosa validate                   Control "Estructura": esquemas, referencias, cruces y ciclos
   cosa scope <paquete> [--head R] Control "Alcance": parche dentro de write_allowlist
   cosa secrets                    Control "Seguridad" mínimo: secretos evidentes
@@ -89,6 +91,7 @@ switch (cmd) {
     }
     finish(newPackage(root, id, { capability, edits }));
   }
+  case "freeze": finish(args[0] ? freezePackage(root, args[0]) : { ok: false, lines: ["Uso: cosa freeze <ID>"] });
   case "context": finish(args[0] ? context(root, args[0]) : { ok: false, lines: ["Uso: cosa context <paquete|capacidad>"] });
   case "secrets": finish(secrets(root));
   case "scope": {

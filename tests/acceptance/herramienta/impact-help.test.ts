@@ -1,5 +1,6 @@
 // ORÁCULO PROTEGIDO de contract.herramienta.impacto.ayuda.
 // Revisado en COSA-007: la ayuda suma la línea de `cosa new` después de impact.
+// Revisado en COSA-008: suma la línea de `cosa freeze` después de la de `cosa new`.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -18,6 +19,7 @@ const expectedHelp = [
   "  cosa impact <capacidad>         Consumidores directos y transitivos de una capacidad",
   "  cosa new <ID> --capability <capacidad> --edit <ruta>",
   "                                  Borrador de paquete, oráculo y check para planificar",
+  "  cosa freeze <ID>                Congela un paquete listo en la rama cosa/<ID>",
   '  cosa validate                   Control "Estructura": esquemas, referencias, cruces y ciclos',
   '  cosa scope <paquete> [--head R] Control "Alcance": parche dentro de write_allowlist',
   '  cosa secrets                    Control "Seguridad" mínimo: secretos evidentes',
