@@ -125,11 +125,16 @@ export interface FreezeVcs extends Vcs {
   recordedMessage(commit: string): string | undefined;
 }
 
+interface InterruptedAttempt {
+  patch: Buffer;
+  /** Invocar solo después de guardar y comprobar el parche. */
+  restore(): void;
+}
+
 /** Operaciones adicionales para guardar y deshacer un intento interrumpido. */
 export interface RunVcs extends Vcs {
-  /** Registra las rutas que ya existen y las exclusiones locales antes de lanzar el runtime.
-   * La función devuelta captura el parche binario y restaura el intento si se interrumpe. */
-  snapshotInterruption(): () => Buffer;
+  /** Registra las rutas y exclusiones previas; la captura posterior no modifica el árbol. */
+  snapshotInterruption(): () => InterruptedAttempt;
 }
 
 export function gitVcs(root: string): FreezeVcs & RunVcs {
@@ -272,12 +277,17 @@ export function gitVcs(root: string): FreezeVcs & RunVcs {
           if (added.length) execute(["--literal-pathspecs", "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], env, pathsInput(added));
           const patch = execute(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--no-color",
             "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", head, "--"], env);
-          for (const path of added) unlinkSync(join(root, path));
-          // Restaurá el índice por separado: quitar altas del índice no debe quitar
-          // también los archivos ignorados o preexistentes que se hayan indexado.
-          execute(["restore", `--source=${head}`, "--staged", "--", "."]);
-          execute(["restore", `--source=${head}`, "--worktree", "--", "."]);
-          return patch;
+          return {
+            patch,
+            restore: () => {
+              if (this.resolve("HEAD") !== head) throw new Error("HEAD cambió antes de restaurar el intento.");
+              for (const path of added) unlinkSync(join(root, path));
+              // Restaurá el índice por separado: quitar altas del índice no debe quitar
+              // también los archivos ignorados o preexistentes que se hayan indexado.
+              execute(["restore", `--source=${head}`, "--staged", "--", "."]);
+              execute(["restore", `--source=${head}`, "--worktree", "--", "."]);
+            },
+          };
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }

@@ -1,7 +1,7 @@
 // Capacidad: herramienta.ejecutar_paquete — ciclo implementar → controlar → reparar o escalar
 // (secciones 4, 5 y 8). Lanza al implementador con un runtime de agentes y hace cumplir
 // los límites de intentos y tiempo del perfil de presupuesto.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { controlsSummary, environment, readEvidence, runControls, runsDir, writeEvidence, type ControlResult } from "./controls";
 import { PATHS, isFile, readYaml, type Package, type Profile, type Result } from "./model";
@@ -55,20 +55,33 @@ function canRestore(vcs: Vcs): vcs is RunVcs {
 
 function saveInterruptedPatch(root: string, pkg: Package, runtime: string, agent: AgentRun, failure: AgentFailure, patch: Buffer): string {
   const dir = runsDir(root, pkg.id);
-  mkdirSync(dir, { recursive: true });
-  let n = 1;
-  let file: string;
-  do {
-    file = join(dir, `r${pkg.revision}-interrumpido-${String(n++).padStart(2, "0")}.patch`);
-  } while (existsSync(file));
+  // La restauración no debe alcanzar el parche a través de un directorio enlazado.
+  for (const parent of [join(root, ".cosa"), join(root, ".cosa", "runs"), dir]) {
+    try { mkdirSync(parent); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    if (!lstatSync(parent).isDirectory()) throw new Error(`No es un directorio: ${relative(root, parent)}.`);
+  }
   const metadata = {
     runtime, model: agent.model, kind: failure.kind, detail: failure.detail,
     tokens: agent.tokens, minutes: agent.durationMs / 60_000,
   };
   const header = Object.entries(metadata).map(([key, value]) => `# ${key}: ${JSON.stringify(value)}\n`).join("");
-  writeFileSync(file, Buffer.concat([Buffer.from(header), patch]), { flag: "wx", mode: 0o600 });
-  if (!isFile(root, relative(root, file))) throw new Error("No se encontró el parche escrito.");
-  return relative(root, file);
+  const content = Buffer.concat([Buffer.from(header), patch]);
+  for (let n = 1; ; n++) {
+    const file = join(dir, `r${pkg.revision}-interrumpido-${String(n).padStart(2, "0")}.patch`);
+    try { writeFileSync(file, content, { flag: "wx", mode: 0o600 }); }
+    catch (error) {
+      // Una creación exclusiva detecta cualquier entrada, incluidos los enlaces rotos.
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") continue;
+      throw error;
+    }
+    if (!lstatSync(file).isFile() || !readFileSync(file).equals(content)) {
+      throw new Error("No se pudo comprobar el contenido del parche escrito.");
+    }
+    return relative(root, file);
+  }
 }
 
 export function run(root: string, id: string | undefined, opts: RunOptions = {}): RunResult {
@@ -107,9 +120,9 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
     if (spentMs >= budgetMs) return stop("escalar", `ESCALAR: se agotó el tiempo del perfil (${profile.minutes_max} min).`);
     say(`\nIntento ${attempt + 1}/${profile.attempts_max}${failures.length ? " (reparación)" : ""}`);
 
-    let restore: (() => Buffer) | undefined;
+    let capture: ReturnType<RunVcs["snapshotInterruption"]> | undefined;
     try {
-      if (canRestore(vcs)) restore = vcs.snapshotInterruption();
+      if (canRestore(vcs)) capture = vcs.snapshotInterruption();
     } catch (error) {
       return stop("bloqueado", `No se pudo registrar el estado anterior al intento: ${String(error)}`);
     }
@@ -120,20 +133,22 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
     if (cut) {
       const [reason, action] = cut;
       say(`INTERRUMPIDO: ${reason} (${failure.detail})`);
-      if (restore) {
-        let patch: Buffer | undefined;
+      if (capture) {
+        let restore: (() => void) | undefined;
+        let saved: string | undefined;
         try {
-          patch = restore();
-        } catch (error) {
-          say(`  No se pudo capturar y restaurar el intento: ${String(error)}`);
-        }
-        if (patch?.length) {
-          try {
-            const saved = saveInterruptedPatch(root, pkg, runner.name, agent, failure, patch);
-            say(`  parche a medias guardado en ${saved}`);
-          } catch (error) {
-            say(`  No se pudo guardar el parche después de restaurar el árbol de trabajo: ${String(error)}`);
+          const interrupted = capture();
+          if (interrupted.patch.length) {
+            saved = saveInterruptedPatch(root, pkg, runner.name, agent, failure, interrupted.patch);
+            restore = () => interrupted.restore();
           }
+        } catch (error) {
+          say(`  no se pudo guardar el parche (${String(error)}): el árbol quedó como lo dejó el agente`);
+        }
+        if (restore) {
+          try { restore(); }
+          catch (error) { say(`  no se pudo restaurar el árbol: ${String(error)}`); }
+          say(`  parche a medias guardado en ${saved}`);
         }
       } else if (!vcs.isClean()) {
         say("  El control de versiones no permite guardar y restaurar el intento interrumpido.");
