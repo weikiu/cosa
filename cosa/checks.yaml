@@ -82,3 +82,7 @@ checks:
     kind: acceptance
     command: bun test tests/acceptance/herramienta/freeze.test.ts
     paths: [tests/acceptance/herramienta/freeze.test.ts, tests/acceptance/herramienta/freeze-fixture.ts, tests/acceptance/herramienta/fixture.ts]
+  paquete.COSA-009:
+    kind: acceptance
+    command: "bun test tests/acceptance/herramienta/COSA-009.test.ts"
+    paths: [tests/acceptance/herramienta/COSA-009.test.ts, tests/acceptance/herramienta/fixture.ts]

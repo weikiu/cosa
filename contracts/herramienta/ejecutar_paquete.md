@@ -25,13 +25,51 @@ Identificador de paquete y, opcionalmente, modelo, runtime de agentes (`Runner`,
 - Un control fallido vuelve al implementador con el identificador del control y el final de su salida.
 - Escala si los mismos controles fallan después de una reparación, o si se agotan `attempts_max` o `minutes_max` del perfil.
 - El presupuesto es del paquete y su revisión: los intentos y el tiempo de invocaciones anteriores cuentan.
-- Un fallo del runtime sin cambios en el árbol no consume intentos ni deja evidencia.
+- Un fallo del runtime sin cambios en el árbol no consume intentos ni deja evidencia. Un **corte del proveedor** (ver **Fallas del runtime**) nunca consume intentos, haya o no cambios.
 - Un control con fallo de infraestructura se repite una vez sin generar otro parche.
+
+## Fallas del runtime
+
+Revisión de `COSA-009`. Cada `AgentRun` con `ok` falso trae `failure: { kind, detail }`. `detail` es el texto del runtime o del proveedor que explica la falla, nunca vacío ni `error desconocido` si el runtime dio algún texto; `kind` es uno de:
+
+| `kind` | Cuándo (adaptador de fx) |
+|---|---|
+| `cuota` | HTTP 429, `usage_limit_reached` o `rate limit`/`rate limited` (sin distinguir mayúsculas) |
+| `autenticacion` | HTTP 401 o 403, `MissingCredentials` o `unauthorized` |
+| `proveedor` | HTTP 500 a 599 u `overloaded` |
+| `red` | `ECONNRESET`, `ENOTFOUND`, `ECONNREFUSED`, `fetch failed` o `network` |
+| `tiempo` | Se agotó el tiempo que `run` le dio al runtime |
+| `no_instalado` | No se encontró el ejecutable |
+| `desconocido` | Ninguna de las anteriores |
+
+El adaptador de fx busca esas señales en el campo `error` del JSON, en stderr si sale con código distinto de 0, y en la **última línea** de la respuesta final cuando contiene `API request failed`: así informa fx un corte del proveedor a mitad del trabajo, aunque salga con 0. En ese caso `ok` es falso. Un texto del agente que menciona un código HTTP o `API request failed` en otra línea no es una falla. Si hay varias señales, vale la primera fila de la tabla que coincida.
+
+**Corte del proveedor** es `cuota`, `autenticacion`, `red` o `proveedor`: la causa es ajena al implementador. Ante un corte, `run`:
+
+1. No registra candidato, no cuenta el intento ni su tiempo, y no escribe un registro de evidencia `.yaml`.
+2. Si el runtime dejó cambios, los guarda en `.cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch` (`NN` de dos dígitos, el siguiente libre de esa revisión) y deja el árbol de trabajo como en `HEAD`: archivos seguidos restaurados y archivos nuevos sin seguimiento quitados; los ignorados no se tocan. El archivo empieza con líneas de comentario (`# `) con el runtime, el modelo, `kind`, `detail`, tokens y minutos, seguidas del parche; `git apply` sobre `HEAD` reproduce los cambios, incluidos archivos nuevos y binarios.
+3. Termina con decisión `bloqueado` (código 1) y estas líneas al final, en orden:
+
+```
+INTERRUMPIDO: <frase>
+  parche a medias guardado en .cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch   ← solo si hubo cambios
+El intento no cuenta. <acción>
+```
+
+| `kind` | `<frase>` | `<acción>` |
+|---|---|---|
+| `cuota` | `el proveedor de <runtime> alcanzó su límite de uso (<detail>)` | `Volvé a correr cosa run <paquete> cuando se renueve la cuota.` |
+| `autenticacion` | `el proveedor de <runtime> rechazó las credenciales (<detail>)` | `Revisá el inicio de sesión de <runtime> y volvé a correr cosa run <paquete>.` |
+| `red` | `no se pudo conectar con el proveedor de <runtime> (<detail>)` | `Revisá la conexión y volvé a correr cosa run <paquete>.` |
+| `proveedor` | `el proveedor de <runtime> falló (<detail>)` | `Volvé a correr cosa run <paquete> más tarde.` |
+
+`<runtime>` es el `name` del `Runner`. Las demás fallas (`tiempo`, `no_instalado`, `desconocido`) siguen como antes: sin cambios, `bloqueado` con `El runtime "<runtime>" falló sin producir cambios: <detail>`; con cambios, el intento cuenta. En todo registro de evidencia, `runtime.error` es `detail` (o `null`) y `runtime.failure` es `kind` (o `null`).
 
 ## Efectos
 
 - Crea revisiones en la rama actual, una por intento con cambios.
-- Escribe un registro de evidencia por intento en `.cosa/runs/<paquete>/`, fuera del control de versiones.
+- Escribe un registro de evidencia por intento en `.cosa/runs/<paquete>/`, fuera del control de versiones, y el parche de cada intento interrumpido por un corte del proveedor.
+- Ante un corte del proveedor con cambios, restaura el árbol de trabajo a `HEAD` después de guardarlos.
 - Ejecuta el runtime de agentes, que puede leer y editar el árbol de trabajo y correr comandos.
 
 ## Límites conocidos

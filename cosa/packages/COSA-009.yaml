@@ -1,0 +1,93 @@
+# Descubrimiento: pendiente 24 de docs/FASE-2.md (hallazgo 5 de COSA-008). En la r9 de COSA-008
+# fx salió con 0 tras un HTTP 429 a mitad del trabajo: cosa run registró el parche a medias como
+# candidato y contó el intento; los relanzamientos dijeron "error desconocido". Leídos:
+# tools/cosa/runner.ts, tools/cosa/run.ts, tools/cosa/verify.ts, tools/cosa/controls.ts
+# (readEvidence/writeEvidence), cosa/schemas/evidence.schema.json (next_decision cerrado, runtime
+# libre: por eso el intento interrumpido es un .patch y no un .yaml) y el oráculo de run.
+# Decisión de Edu: el parche a medias se guarda junto a la evidencia y el árbol queda limpio.
+id: COSA-009
+revision: 1
+base_commit: da5dd791fdd7d437966523afd2198e06ebb07d62
+goal: Que cosa run distinga por qué falló el runtime y que un corte del proveedor (cuota, credenciales, red o proveedor) no consuma intentos ni registre un candidato a medias
+domain: herramienta
+capability: herramienta.ejecutar_paquete
+read_first:
+  - manifests/herramienta.yaml
+  - contracts/herramienta/ejecutar_paquete.md
+  - tests/acceptance/herramienta/COSA-009.test.ts
+  - tests/acceptance/herramienta/run.test.ts
+write_allowlist:
+  - tools/cosa/runner.ts
+  - tools/cosa/run.ts
+  - tools/cosa/vcs.ts
+out_of_scope:
+  - cosa verify (su mensaje ante una falla del runtime queda para el paquete del runtime nuevo)
+  - runtimes nuevos, OpenRouter u Ollama (pendiente 25)
+  - reintentar automáticamente después de un corte
+  - cambiar el esquema de evidencia
+work_test:
+  required: false
+  reason: El oráculo simula cada falla con fx falsos y runners con guion; no hace falta una prueba de trabajo aparte.
+reuse:
+  decision: extender
+  searched:
+    terms: [runtime, error, cuota, intento]
+    domains: [herramienta]
+  candidates:
+    - capability: herramienta.ejecutar_paquete
+      verdict: usar
+      reason: Es la capacidad que cuenta intentos y registra candidatos; se extiende su contrato
+    - capability: herramienta.verificar_candidato
+      verdict: descartar
+      reason: Usa el mismo Runner pero no tiene presupuesto de intentos; queda fuera de este paquete
+  note: "Runner suma failure: {kind, detail}. fxRunner clasifica según la tabla del contrato. run.ts aplica el corte del proveedor; guardar el parche y restaurar el árbol pasan por Vcs (operaciones nuevas en gitVcs), nunca git directo desde run.ts." 
+contract:
+  input: Identificador de paquete; el runtime informa ok y, si falla, failure con kind y detail
+  output: "Decisión de siempre; ante un corte del proveedor, bloqueado con las líneas INTERRUMPIDO, parche guardado (si hubo cambios) e intento que no cuenta"
+  errors: "Tabla de kind del contrato: cuota, autenticacion, proveedor, red, tiempo, no_instalado, desconocido"
+  effects: "Ante un corte con cambios: escribe .cosa/runs/<ID>/r<rev>-interrumpido-NN.patch y restaura el árbol a HEAD (ignorados intactos)" 
+preserve:
+  - Las decisiones, los códigos de salida y el ciclo implementar → controlar → reparar o escalar
+  - Las pruebas existentes de contract.herramienta.ejecutar y del adaptador de fx
+  - El esquema de evidencia (runtime es un objeto libre; failure va ahí)
+  - Usa el control de versiones solo a través de la interfaz Vcs
+  - "La interfaz Vcs no suma métodos obligatorios (hay implementaciones de prueba protegidas): las operaciones nuevas van en una interfaz que la extiende, como FreezeVcs"
+allowed_operations:
+  - leer los archivos de read_first y de write_allowlist, y tools/cosa/controls.ts, tools/cosa/model.ts, tools/cosa/verify.ts y tests/acceptance/herramienta/fixture.ts
+  - editar los archivos de write_allowlist
+  - ejecutar los comandos de acceptance.commands
+acceptance:
+  oracle:
+    check: paquete.COSA-009
+  ci_checks:
+    - scope
+    - manifests
+    - paquete.COSA-009
+    - contract.herramienta.ejecutar
+    - regression
+    - security
+  commands:
+    local: bun test tests/acceptance/herramienta/COSA-009.test.ts tests/acceptance/herramienta/run.test.ts
+    ci: bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun
+      test && bun run cosa scope COSA-009
+  cases:
+    - {situación: "fx sale con 0 pero la última línea dice API request failed · HTTP 429", resultado: "ok falso, kind cuota"}
+    - {situación: "error de credenciales, 401, rate limited en stderr, 503, ECONNRESET u otra cosa", resultado: "autenticacion, cuota, proveedor, red o desconocido con su detalle"}
+    - {situación: "un HTTP 429 mencionado en otra línea de la respuesta", resultado: "no es falla"}
+    - {situación: "corte con cambios", resultado: "bloqueado, parche guardado que git apply reproduce, árbol en HEAD, sin candidato ni evidencia que cuente"}
+    - {situación: "corte sin cambios, por cada tipo", resultado: "frase y acción exactas, sin parche"}
+    - {situación: "corte después de un intento real y run siguiente", resultado: "el intento real queda, los parches se numeran y el siguiente intento es el 2"}
+    - {situación: "falla desconocida", resultado: "como antes: sin cambios bloquea con el detalle; con cambios cuenta, y la evidencia lleva failure y error"}
+setup:
+  - bun install --frozen-lockfile
+budgets: economico@1
+deliver:
+  - parche
+  - comprobaciones ejecutadas
+  - resultados
+  - límites alcanzados
+stop_if:
+  - contrato contradictorio
+  - ruta adicional
+  - dependencia no autorizada
+  - límite agotado
