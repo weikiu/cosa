@@ -5,6 +5,7 @@
 // Revisado en COSA-008 r4: lo comprobado es lo registrado (oráculo que escribe, hooks).
 // Revisado en COSA-008 r5: el commit no ejecuta hooks; la entrada incluye su tipo.
 // Revisado en COSA-008 r6: el oráculo no mueve HEAD ni la rama; las rutas no siguen enlaces.
+// Revisado en COSA-008 r9: el estado tras el oráculo es HEAD sin resolver y todas las referencias.
 // Revisado en COSA-008 r8: la rama se identifica por su referencia completa, aunque haya una etiqueta homónima.
 // Revisado en COSA-008 r7: tras el oráculo se recomprueba todo el estado del control de versiones; el paquete es un archivo regular.
 import { afterAll, describe, expect, test } from "bun:test";
@@ -169,6 +170,12 @@ describe("contract.herramienta.congelar", () => {
       ["registra los cambios y falla", "git add -A && git commit -q -m del-oraculo; exit 1", "del-oraculo"],
       ["cambia de rama y falla", "git switch -q -c otra; exit 1", "base"],
       // Una fusión con un commit vacío: ni HEAD ni las entradas cambian, pero queda en curso.
+      // HEAD pasa a una referencia simbólica que llega a main: mismo commit, otra referencia directa.
+      ["apunta HEAD a un alias de main",
+        "git symbolic-ref refs/heads/alias refs/heads/main && git symbolic-ref HEAD refs/heads/alias; exit 1", "base"],
+      ["crea una rama", "git branch -q otra; exit 1", "base"],
+      ["crea una etiqueta", "git tag otra; exit 1", "base"],
+      ["mueve otra rama", "git branch -q otra && git update-ref refs/heads/otra $(git commit-tree -p HEAD -m x 'HEAD^{tree}'); exit 1", "base"],
       ["deja una fusión abierta",
         "git update-ref refs/heads/otra $(git commit-tree -p HEAD -m vacio 'HEAD^{tree}') && git merge -q --no-ff --no-commit otra; exit 1",
         "base"],
@@ -181,6 +188,24 @@ describe("contract.herramienta.congelar", () => {
       // Lo que dejó el oráculo queda como está; freeze no agrega rama ni commit.
       expect({ name, freezeBranch: git(root, "branch", "--list", "cosa/V-7") }).toEqual({ name, freezeBranch: "" });
       expect({ name, subject: git(root, "log", "-1", "--format=%s") }).toEqual({ name, subject });
+    }
+  });
+
+  test("con referencias simbólicas previas, cambiar a dónde apuntan sin cambiar el commit también corta", () => {
+    const line = "FALLA  El oráculo paquete.V-7 cambió el estado del control de versiones: revisalo antes de congelar";
+    const cases: [string, string][] = [
+      ["HEAD pasa a un alias que ya existía", "git symbolic-ref HEAD refs/heads/alias; exit 1"],
+      ["el alias pasa a otra rama en el mismo commit", "git symbolic-ref refs/heads/alias refs/heads/gemela; exit 1"],
+    ];
+    for (const [name, command] of cases) {
+      const root = baseRepo();
+      git(root, "branch", "gemela");
+      git(root, "symbolic-ref", "refs/heads/alias", "refs/heads/main");
+      plan(root, {}, command);
+      const r = freezePackage(root, "V-7");
+      expect({ name, r }).toEqual({ name, r: { ok: false, lines: [line] } });
+      expect({ name, freezeBranch: git(root, "branch", "--list", "cosa/V-7") }).toEqual({ name, freezeBranch: "" });
+      expect({ name, subject: git(root, "log", "-1", "--format=%s") }).toEqual({ name, subject: "base" });
     }
   });
 
