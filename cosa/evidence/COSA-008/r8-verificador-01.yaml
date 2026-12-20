@@ -1,0 +1,82 @@
+package: COSA-008
+revision: 8
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-0tHfFU/candidato
+base_commit: d70fb10677f1238944a418bb6a4273096e736a24
+candidate_commit: 6efb9651962e6acb358c9b9f17c0037fb5a5c85d
+context_opened: []
+runtime:
+  name: fx
+  steps: 25
+  tool_calls: 25
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-0tHfFU/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-0tHfFU/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-0tHfFU/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.congelar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  e8851dcf90 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.12
+tokens:
+  input: 224419
+  output: 2601
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  Verifiqué COSA-008 r8 en el candidato
+  6efb9651962e6acb358c9b9f17c0037fb5a5c85d, sobre el congelamiento
+  e8851dcf903b533546f3a390b7d601e052ef283b. El checkout quedó limpio.
+
+
+  El oráculo ejerce freezePackage con Git real y también prueba la CLI y su
+  ayuda. Los casos de etiqueta homónima pasan en r1 y r2. El parche no modifica
+  commitAll, la ayuda ni los comandos existentes.
+
+
+  Defecto reproducido — regla 8. En un repositorio temporal, refs/heads/alias
+  apuntaba simbólicamente a refs/heads/main. El oráculo ejecutó git symbolic-ref
+  HEAD refs/heads/alias; exit 1. La referencia directa de HEAD cambió, pero el
+  SHA y el resultado recursivo de git symbolic-ref HEAD quedaron iguales.
+  currentBranch() usa ese resultado recursivo (tools/cosa/vcs.ts:120), así que
+  freezePackage no detectó el cambio: devolvió ok: true, creó cosa/V-7 y
+  registró el commit. El contrato exige una falla por cambio de estado, sin
+  crear la rama ni registrar el congelamiento. El oráculo protegido no cubre
+  referencias simbólicas encadenadas; corresponde revisar ese criterio.
+
+
+  bun run cosa scope COSA-008 --head 6efb9651962e6acb358c9b9f17c0037fb5a5c85d,
+  bunx --no-install tsc --noEmit, bun run cosa validate, bun run cosa secrets,
+  bun test y bun run cosa scope COSA-008 salieron con código 0. La suite dio 112
+  aprobadas y 0 fallidas.
+
+
+  DICTAMEN: desfavorable

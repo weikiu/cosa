@@ -1,0 +1,90 @@
+package: COSA-008
+revision: 4
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-VUtsEz/candidato
+base_commit: 2ebfa496ff5eeca78e88127d8bfcc0bbaf5bc497
+candidate_commit: 1f99d3d323e2569fe1a93317d9f6447722a2c321
+context_opened: []
+runtime:
+  name: fx
+  steps: 29
+  tool_calls: 29
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-VUtsEz/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-VUtsEz/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-VUtsEz/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.congelar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  7b894d5487 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 1.99
+tokens:
+  input: 239855
+  output: 3067
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  COSA-008 r4 — verificación independiente del candidato
+  1f99d3d323e2569fe1a93317d9f6447722a2c321, contra el congelamiento
+  7b894d5487c5c3dc16a42e26772c9b7ffd1301e3. El checkout quedó limpio.
+
+
+  Dos defectos reproducidos con Git real en repositorios temporales:
+
+
+  - Postcondición «lo comprobado es lo registrado». Un hook pre-commit reemplazó
+  un archivo regular que contenía cobrar.md por un enlace simbólico a cobrar.md.
+  git ls-tree confirmó que el commit registró un enlace (120000) y que al leer
+  la ruta se obtenía el contenido del destino, no el texto original.
+  freezePackage devolvió ok: true; debía devolver FALLA con el SHA y la ruta.
+  Las instantáneas comparan los bytes del archivo con los del destino del enlace
+  sin distinguir el tipo de entrada (tools/cosa/vcs.ts:114–149).
+
+  - Mensaje del commit. Un hook commit-msg cambió el asunto a mensaje
+  alternativo. freezePackage anunció éxito aunque el contrato exige V-7 r1:
+  congelar paquete, contrato y oráculo. La comprobación posterior no lee el
+  mensaje (tools/cosa/freeze.ts:75–87).
+
+
+  El oráculo ejerce freezePackage con Git real y también la CLI, pero no cubre
+  estos dos casos. La ayuda se verifica por salida exacta; el parche conserva
+  las firmas de Vcs y freeze sigue usando esa interfaz para todas las
+  operaciones de Git.
+
+
+  Todos los controles ejecutados salieron con código 0: bun run cosa scope
+  COSA-008 --head 1f99d3d323e2569fe1a93317d9f6447722a2c321, bunx tsc --noEmit,
+  bun run cosa validate, bun run cosa secrets, bun test (108 aprobadas), bun run
+  cosa scope COSA-008 y bun test tests/acceptance/herramienta/freeze.test.ts
+  tests/acceptance/herramienta/impact-help.test.ts (12 aprobadas).
+
+
+  DICTAMEN: desfavorable

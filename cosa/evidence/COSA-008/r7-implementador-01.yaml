@@ -1,0 +1,64 @@
+package: COSA-008
+revision: 7
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: a7959d91f7db9721451fdb0144d5854f24de7df2
+candidate_commit: d70fb10677f1238944a418bb6a4273096e736a24
+context_opened: []
+runtime:
+  name: fx
+  steps: 30
+  tool_calls: 30
+  error: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 2.66
+tokens:
+  input: 575406
+  output: 3522
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé COSA-008 r7 en tools/cosa/freeze.ts y tools/cosa/vcs.ts. freeze
+  rechaza paquetes que no sean archivos regulares, comprueba que el YAML leído
+  coincide con la entrada que se va a registrar y vuelve a verificar HEAD, la
+  rama y las operaciones de Git en curso después del oráculo.
+
+
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  tests/acceptance/herramienta/impact-help.test.ts: 14 pasaron, 0 fallaron.
+
+  - bun test: 110 pasaron, 0 fallaron.
+
+  - bunx tsc --noEmit, bun run cosa validate, bun run cosa secrets y git diff
+  --check: sin errores.
+
+  - bun run cosa scope COSA-008: salió con código 0; comprobó el congelamiento,
+  no el parche sin commit.
+
+
+  No modifiqué el oráculo, el paquete ni las políticas. No hice commits. Queda
+  pendiente comprobar el alcance del parche una vez que el orquestador lo
+  registre.

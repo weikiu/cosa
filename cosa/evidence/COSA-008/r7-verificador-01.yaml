@@ -1,0 +1,82 @@
+package: COSA-008
+revision: 7
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-BepQ7E/candidato
+base_commit: a7959d91f7db9721451fdb0144d5854f24de7df2
+candidate_commit: d70fb10677f1238944a418bb6a4273096e736a24
+context_opened: []
+runtime:
+  name: fx
+  steps: 29
+  tool_calls: 29
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-BepQ7E/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-BepQ7E/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-008-BepQ7E/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.congelar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  8176867edf y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.04
+tokens:
+  input: 204587
+  output: 3073
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  COSA-008 r7, candidato d70fb10677f1238944a418bb6a4273096e736a24. El oráculo
+  ejerce el punto de entrada real freezePackage con Git y también prueba la CLI.
+  Confirmé que rechaza un paquete que es un enlace y que detecta una fusión
+  abierta por el oráculo. El parche no cambia commitAll, la ayuda ni las firmas
+  existentes de Vcs.
+
+
+  Defecto confirmado — regla 10 y recongelamiento. Si la rama actual cosa/V-7
+  comparte nombre con una etiqueta, git symbolic-ref --short HEAD devuelve
+  heads/cosa/V-7, aunque la referencia real sigue siendo refs/heads/cosa/V-7. El
+  candidato compara el nombre abreviado y rechaza la revisión 2 como si la rama
+  fuera ajena (tools/cosa/vcs.ts:117, tools/cosa/freeze.ts:85).
+
+
+  Lo reproduje con cosa freeze V-7 en un repositorio temporal: con la etiqueta,
+  la CLI salió con código 1 y FALLA  La rama cosa/V-7 ya existe y no es la
+  actual. Al quitar solo la etiqueta, salió con código 0 y registró el commit en
+  la misma rama, con el padre esperado. El defecto ya estaba en la base de
+  congelamiento y el oráculo no cubre este caso.
+
+
+  bunx --no-install tsc --noEmit, bun run cosa validate, bun run cosa secrets,
+  bun run cosa scope COSA-008 (también con --head explícito) y git diff --check
+  salieron con código 0. bun test: 110 aprobadas, 0 fallidas. El checkout quedó
+  limpio.
+
+
+  DICTAMEN: desfavorable

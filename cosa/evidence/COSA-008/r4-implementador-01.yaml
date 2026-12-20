@@ -1,0 +1,59 @@
+package: COSA-008
+revision: 4
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: 2ebfa496ff5eeca78e88127d8bfcc0bbaf5bc497
+candidate_commit: 1f99d3d323e2569fe1a93317d9f6447722a2c321
+context_opened: []
+runtime:
+  name: fx
+  steps: 26
+  tool_calls: 26
+  error: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 2.36
+tokens:
+  input: 352866
+  output: 3661
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé COSA-008 r4 en tools/cosa/freeze.ts y tools/cosa/vcs.ts. freeze
+  guarda las rutas y su contenido binario antes de correr el oráculo. Si el
+  oráculo los modifica, corta sin crear rama ni commit. Si el commit difiere de
+  lo comprobado, informa el SHA y las rutas afectadas sin deshacerlo.
+
+
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  tests/acceptance/herramienta/impact-help.test.ts: 12 pasaron, 0 fallaron.
+
+  - bun run cosa validate, bun run cosa scope COSA-008, bunx tsc --noEmit y git
+  diff --check: salieron con código 0.
+
+
+  No toqué el oráculo, el paquete ni las políticas, y no hice commits. Queda
+  pendiente que el orquestador registre el parche: scope solo comprobó el
+  congelamiento existente.

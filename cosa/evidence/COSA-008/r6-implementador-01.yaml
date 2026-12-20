@@ -1,0 +1,60 @@
+package: COSA-008
+revision: 6
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: fb8e5dc5ba63e2d9d8c5d56c5af41a33c5c60544
+candidate_commit: a7959d91f7db9721451fdb0144d5854f24de7df2
+context_opened: []
+runtime:
+  name: fx
+  steps: 22
+  tool_calls: 22
+  error: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 1.78
+tokens:
+  input: 277809
+  output: 1917
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé COSA-008 r6 en tools/cosa/freeze.ts y tools/cosa/vcs.ts. freeze
+  ahora se detiene si el oráculo cambia HEAD o la rama activa. La instantánea
+  trata como ausente cualquier ruta que atraviese un enlace simbólico y registra
+  el enlace por separado, sin seguirlo.
+
+
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  tests/acceptance/herramienta/impact-help.test.ts: 14 pasaron, 0 fallaron.
+
+  - bun run cosa validate y git diff --check: pasaron.
+
+  - bun run cosa scope COSA-008: salió con 0 e informó que aún no hay parche
+  registrado; el alcance del parche queda por verificar cuando el orquestador lo
+  registre.
+
+
+  No hice commits ni modifiqué el oráculo, el paquete o las políticas.

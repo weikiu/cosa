@@ -1,0 +1,61 @@
+package: COSA-008
+revision: 8
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: d70fb10677f1238944a418bb6a4273096e736a24
+candidate_commit: 6efb9651962e6acb358c9b9f17c0037fb5a5c85d
+context_opened: []
+runtime:
+  name: fx
+  steps: 23
+  tool_calls: 23
+  error: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.congelar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 1.7
+tokens:
+  input: 292106
+  output: 1458
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé COSA-008 r8: cosa freeze identifica la rama por su referencia
+  completa (refs/heads/cosa/<ID>), así una etiqueta homónima no interfiere. Solo
+  modifiqué tools/cosa/freeze.ts y tools/cosa/vcs.ts. No hice commits.
+
+
+  - bun test tests/acceptance/herramienta/freeze.test.ts
+  tests/acceptance/herramienta/impact-help.test.ts: 16 pasaron, 0 fallaron.
+
+  - bun run cosa validate: estructura conforme.
+
+  - bun run cosa scope COSA-008: salió con código 0; solo evaluó el
+  congelamiento porque el parche aún no está registrado.
+
+  - git diff --check: sin errores.
+
+
+  No se activó ninguna condición de parada. Queda verificar el alcance sobre el
+  candidato que registre el orquestador.
