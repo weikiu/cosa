@@ -3,9 +3,8 @@
 // saber qué rutas cambiaron entre dos revisiones y leer un archivo en una revisión.
 // Cualquier sistema que las ofrezca sirve; `gitVcs` es la implementación incluida.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { join } from "node:path";
 
 export interface Vcs {
   /** Identificador inmutable de la revisión a la que apunta `ref`, o undefined si no existe. */
@@ -125,22 +124,15 @@ export interface FreezeVcs extends Vcs {
   recordedMessage(commit: string): string | undefined;
 }
 
-interface InterruptedAttempt {
-  patch: Buffer;
-  /** Invocar solo después de guardar y comprobar el parche. */
-  restore(): void;
-}
-
-/** Operaciones adicionales para guardar y deshacer un intento interrumpido. */
+/** Operación adicional para guardar un intento interrumpido. */
 export interface RunVcs extends Vcs {
-  /** Registra las rutas y exclusiones previas; la captura posterior no modifica el árbol. */
-  snapshotInterruption(): () => InterruptedAttempt;
+  stashInterruption(message: string): { clean: boolean } | { error: string };
 }
 
 export function gitVcs(root: string): FreezeVcs & RunVcs {
   const git = (args: string[]) => {
     const r = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-    return { ok: r.status === 0, out: r.stdout ?? "" };
+    return { ok: r.status === 0, status: r.status, out: r.stdout ?? "", error: r.stderr?.trim() || r.error?.message };
   };
   const lines = (s: string) => s.split("\n").filter(Boolean);
   const nulFields = (s: string) => s.split("\0").filter(Boolean);
@@ -180,118 +172,25 @@ export function gitVcs(root: string): FreezeVcs & RunVcs {
       git(["commit", "-q", "-m", message]);
       return git(["rev-parse", "HEAD"]).out.trim();
     },
-    snapshotInterruption() {
-      const head = this.resolve("HEAD");
-      if (!head) throw new Error("No se pudo fijar HEAD.");
-      const execute = (args: string[], env = process.env, input?: string, allowed = [0]) => {
-        const r = spawnSync("git", args, { cwd: root, env, input, maxBuffer: Infinity });
-        if (r.status === null || !allowed.includes(r.status)) {
-          throw new Error(r.stderr?.toString().trim() || r.error?.message || `Falló git ${args[0]}.`);
-        }
-        return r.stdout;
-      };
-      const list = (args: string[], env?: NodeJS.ProcessEnv) => {
-        const bytes = execute(args, env);
-        const text = bytes.toString();
-        if (!Buffer.from(text).equals(bytes)) throw new Error("Git devolvió una ruta que no se puede representar en UTF-8.");
-        return nulFields(text);
-      };
-      const untracked = ["ls-files", "--others", "-z", "--", "."];
-      const existing = new Set(list(untracked));
-      const exclude = execute(["rev-parse", "--git-path", "info/exclude"]).toString().replace(/\n$/, "");
-      const configured = execute(["config", "--path", "--get", "core.excludesFile"], undefined, undefined, [0, 1])
-        .toString().replace(/\n$/, "");
-      const global = configured || join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "git/ignore");
-      const readExclude = (path: string) => {
-        try { return readFileSync(resolve(root, path)); }
-        catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-          return Buffer.alloc(0);
-        }
-      };
-      const localRules = readExclude(exclude);
-      const globalRules = readExclude(global);
-      return () => {
-        if (this.resolve("HEAD") !== head) throw new Error("HEAD cambió durante el intento.");
-        const dir = mkdtempSync(join(tmpdir(), "cosa-patch-"));
-        try {
-          const env = { ...process.env, GIT_INDEX_FILE: join(dir, "index") };
-          execute(["read-tree", head], env);
-          // El índice de HEAD hace que las altas del agente sean nuevas aunque las haya indexado.
-          const candidates = list(untracked, env).filter((path) => !existing.has(path) && path !== ".cosa" && !path.startsWith(".cosa/"));
-          const tracked = list(["ls-files", "--stage", "-z"], env).map((entry) => {
-            const tab = entry.indexOf("\t");
-            const [mode, oid] = entry.slice(0, tab).split(" ");
-            return { path: entry.slice(tab + 1), mode, oid };
-          });
-          const pathsInput = (paths: string[]) => `${paths.join("\0")}\0`;
-          let added = candidates;
-          if (candidates.length) {
-            // Consultá a Git en un árbol aislado con solo las reglas originales, sin
-            // leer .gitignore nuevos ni depender de los cambios locales del agente.
-            const metadata = join(dir, "git");
-            const worktree = join(dir, "rules");
-            const globalFile = join(dir, "exclude");
-            mkdirSync(worktree);
-            execute(["init", "-q", "--bare", "--template=", metadata]);
-            mkdirSync(join(metadata, "info"), { recursive: true });
-            writeFileSync(join(metadata, "info/exclude"), localRules);
-            writeFileSync(globalFile, globalRules);
-            for (const { path, mode, oid } of tracked) {
-              if ((path !== ".gitignore" && !path.endsWith("/.gitignore")) || !mode?.startsWith("100")) continue;
-              const file = join(worktree, path);
-              mkdirSync(dirname(file), { recursive: true });
-              writeFileSync(file, execute(["cat-file", "blob", oid!]));
-            }
-            const ignored = new Set(nulFields(execute([
-              "-C", worktree, `--git-dir=${metadata}`, `--work-tree=${worktree}`, "-c", `core.excludesFile=${globalFile}`,
-              "check-ignore", "--no-index", "-z", "--stdin",
-            ], undefined, pathsInput(candidates), [0, 1]).toString()));
-            added = candidates.filter((path) => !ignored.has(path));
-          }
-          // No se borra recursivamente: si una ruta seguida ahora es un directorio,
-          // comprobá que restaurarla no pueda pisar contenido ajeno al intento.
-          const removals = new Set(added);
-          const canReplace = (path: string): boolean => readdirSync(join(root, path), { withFileTypes: true }).every((entry) => {
-            const child = `${path}/${entry.name}`;
-            return entry.isDirectory() ? canReplace(child) : removals.has(child);
-          });
-          const isDirectory = (path: string) => {
-            try {
-              let file = root;
-              for (const component of path.split("/")) {
-                file = join(file, component);
-                if (!lstatSync(file).isDirectory()) return false;
-              }
-              return true;
-            } catch (error) {
-              if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) return false;
-              throw error;
-            }
-          };
-          if (added.some((path) => path.endsWith("/")) || tracked.some(({ path, mode }) =>
-            mode !== "160000" && isDirectory(path) && !canReplace(path))) {
-            throw new Error("La restauración podría borrar contenido ajeno al intento.");
-          }
-          execute(["add", "-u", "--", "."], env);
-          if (added.length) execute(["--literal-pathspecs", "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], env, pathsInput(added));
-          const patch = execute(["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv", "--no-color",
-            "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", head, "--"], env);
-          return {
-            patch,
-            restore: () => {
-              if (this.resolve("HEAD") !== head) throw new Error("HEAD cambió antes de restaurar el intento.");
-              for (const path of added) unlinkSync(join(root, path));
-              // Restaurá el índice por separado: quitar altas del índice no debe quitar
-              // también los archivos ignorados o preexistentes que se hayan indexado.
-              execute(["restore", `--source=${head}`, "--staged", "--", "."]);
-              execute(["restore", `--source=${head}`, "--worktree", "--", "."]);
-            },
-          };
-        } finally {
-          rmSync(dir, { recursive: true, force: true });
-        }
-      };
+    stashInterruption(message) {
+      // El stash guarda el índice completo, incluso con un pathspec. No puede
+      // proteger .cosa/ si el intento dejó cambios indexados ahí.
+      const staged = git(["diff", "--cached", "--quiet", "HEAD", "--", ".cosa"]);
+      if (!staged.ok) return { error: staged.error || "hay cambios indexados en .cosa/" };
+      const ignored = git(["check-ignore", "--quiet", "--no-index", "--", ".cosa/"]);
+      if (!ignored.ok && ignored.status !== 1) return { error: ignored.error || "no se pudo comprobar si .cosa/ está ignorado" };
+      if (ignored.ok) {
+        const tracked = git(["diff", "--quiet", "--", ".cosa"]);
+        if (!tracked.ok) return { error: tracked.error || "hay cambios versionados en .cosa/" };
+      }
+      const before = this.resolve("stash@{0}");
+      const args = ["stash", "push", "--include-untracked", "--message", message];
+      if (!ignored.ok) args.push("--", ".", ":(exclude).cosa");
+      const result = git(args);
+      // Git puede registrar el stash y después fallar al limpiar el árbol.
+      const after = this.resolve("stash@{0}");
+      if (!after || before === after) return { error: result.error || "git no creó un stash" };
+      return { clean: this.isClean() };
     },
     currentBranch() {
       const r = git(["symbolic-ref", "--quiet", "--no-recurse", "HEAD"]);
