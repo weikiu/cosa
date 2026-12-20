@@ -1,0 +1,79 @@
+# Descubrimiento: pendiente 26 de docs/FASE-2.md. El criterio de materialidad ya está en
+# cosa/roles/verificador.md (pull request #26, aprobado por Edu), pero la instrucción que
+# arma tools/cosa/verify.ts dice "Usá desfavorable si encontrás un defecto" y lo contradice.
+# `cosa find dictamen verificador` devuelve solo herramienta.verificar_candidato: se extiende.
+# Leídos: el contrato, verifierPrompt en verify.ts y el oráculo verify-sin-ci.test.ts.
+id: COSA-010
+revision: 1
+base_commit: 9c544383da2ba65e630c4125c07318b3817dae47
+goal: Que la instrucción al agente verificador aplique el criterio de materialidad de cosa/roles/verificador.md en lugar de pedir desfavorable ante cualquier defecto
+domain: herramienta
+capability: herramienta.verificar_candidato
+read_first:
+  - manifests/herramienta.yaml
+  - contracts/herramienta/verificar_candidato.md
+  - tests/acceptance/herramienta/COSA-010.test.ts
+write_allowlist:
+  - tools/cosa/verify.ts
+out_of_scope:
+  - cosa/roles/verificador.md (gobierno, ya integrado)
+  - leer o mostrar la sección Bordes no materiales en la salida o la evidencia
+  - parseVerdict, los dictámenes, los códigos de salida y el esquema de evidencia
+  - modelo distinto por rol (pendiente 25)
+work_test:
+  required: false
+  reason: El oráculo lee la instrucción real que recibe el runner a través de verify().
+reuse:
+  decision: extender
+  searched:
+    terms: [dictamen, verificador]
+    domains: [herramienta]
+  candidates:
+    - capability: herramienta.verificar_candidato
+      verdict: usar
+      reason: Es la capacidad que arma la instrucción; solo cambia una línea de su texto
+  note: "En verifierPrompt de tools/cosa/verify.ts, reemplazar la línea final que empieza con 'Usá \"desfavorable\" si encontrás un defecto' por la oración textual del contrato." 
+contract:
+  input: Sin cambios
+  output: Sin cambios en dictámenes ni salida; cambia la instrucción al agente
+  errors: Sin cambios
+  effects: Sin cambios
+preserve:
+  - El resto de la instrucción, línea por línea, incluida la oración sobre CI y la lista de controles
+  - "La última línea DICTAMEN y parseVerdict"
+allowed_operations:
+  - editar tools/cosa/verify.ts
+  - correr pruebas
+acceptance:
+  oracle:
+    check: paquete.COSA-010
+  ci_checks:
+    - scope
+    - manifests
+    - paquete.COSA-010
+    - contract.herramienta.verificar
+    - contract.herramienta.verificar.sin_ci
+    - regression
+    - security
+  commands:
+    local: bun test tests/acceptance/herramienta/COSA-010.test.ts tests/acceptance/herramienta/verify-sin-ci.test.ts
+    ci: bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun
+      test && bun run cosa scope COSA-010
+  cases:
+    - {situación: "verify consulta al agente", resultado: "la instrucción contiene una vez la oración del criterio de materialidad"}
+    - {situación: "verify consulta al agente", resultado: "no contiene 'Usá \"desfavorable\" si encontrás un defecto'"}
+    - {situación: "verify consulta al agente", resultado: "sigue mandando a leer el rol y conserva la línea DICTAMEN"}
+    - {situación: "el rol del verificador", resultado: "define defecto material y Bordes no materiales"}
+setup:
+  - bun install --frozen-lockfile
+budgets: economico@1
+deliver:
+  - parche
+  - comprobaciones ejecutadas
+  - resultados
+  - límites alcanzados
+stop_if:
+  - contrato contradictorio
+  - ruta adicional
+  - dependencia no autorizada
+  - límite agotado

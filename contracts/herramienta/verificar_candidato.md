@@ -25,6 +25,7 @@ Verificación independiente de un candidato, con dictamen vinculado a su revisi�
 - Si el agente modifica el checkout, su dictamen no se toma.
 - La instrucción al agente verificador incluye el commit candidato y, por cada control de `acceptance.ci_checks`, una línea con el formato exacto `- <id>: <resultado>`, donde `<resultado>` es `aprobado`, `fallido` o `infraestructura`, en el orden del paquete.
 - La instrucción incluye, textual, la oración: "Si no hay CI publicado para el commit, los controles que ejecuta `cosa verify` valen como su resultado." `cosa/roles/verificador.md` incluye la misma oración, de modo que la falta de CI remoto no es por sí sola motivo de dictamen `pendiente`.
+- La instrucción incluye, textual, la oración: 'Usá "desfavorable" solo si un control falla o si encontrás un defecto material, según la sección Dictamen de cosa/roles/verificador.md. Los bordes no materiales van en una sección "Bordes no materiales" de tu respuesta, con su reproducción, y no cambian el dictamen.' No pide `desfavorable` ante cualquier defecto. `cosa/roles/verificador.md` define defecto material.
 - Elimina los checkouts temporales al terminar.
 
 ## Efectos
