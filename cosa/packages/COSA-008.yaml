@@ -56,8 +56,14 @@ id: COSA-008
 # otro caso: tras el oráculo se recomprueba todo el estado del control de versiones de las
 # reglas 4 y 5 (HEAD, rama, operación en curso), y el paquete tiene que ser un archivo
 # regular, leído de la misma entrada que se registra. Base: el candidato de r6.
-revision: 7
-base_commit: a7959d91f7db9721451fdb0144d5854f24de7df2
+#
+# Revisión 8, aprobada por Edu: dictamen desfavorable a la revisión 7 (candidato d70fb10).
+# Con una etiqueta homónima de la rama cosa/<ID>, git abrevia la rama actual como
+# heads/cosa/<ID> y freeze rechazaba la revisión 2 como rama ajena. Falla del lado seguro,
+# pero Edu pidió r8. Regla general: una rama se identifica por su referencia completa,
+# nunca por un nombre abreviado. Base: el candidato de r7.
+revision: 8
+base_commit: d70fb10677f1238944a418bb6a4273096e736a24
 goal: Que cosa freeze <ID> compruebe que un paquete está listo y, solo entonces, lo congele en la rama cosa/<ID> con un único commit sobre base_commit
 domain: herramienta
 capability: herramienta.congelar_paquete
@@ -132,6 +138,7 @@ acceptance:
     - {situación: "paquete ignorado (.git/info/exclude, .gitignore)", resultado: "FALLA exacta y nada tocado; ok nunca sin el paquete en el commit"}
     - {situación: "rutas con acentos, ñ o espacios", resultado: "literales en freeze, changedPaths, trackedFiles y scope; scope conforme tras congelar y con un parche permitido"}
     - {situación: revisión 2 en la rama cosa/<ID>, resultado: "commit sobre el candidato anterior en la misma rama"}
+    - {situación: "una etiqueta con el mismo nombre que la rama cosa/<ID>", resultado: "r1 y r2 congelan en refs/heads/cosa/<ID>; la regla 10 mira solo ramas"}
     - {situación: CLI, resultado: "0 al congelar, 1 al fallar, uso sin <ID>"}
     - {situación: cosa help, resultado: "incluye la línea de cosa freeze después de cosa new"}
   ci_checks: [scope, manifests, contract.herramienta.congelar, contract.herramienta.impacto.ayuda, regression, security]

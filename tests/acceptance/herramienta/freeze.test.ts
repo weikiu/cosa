@@ -5,6 +5,7 @@
 // Revisado en COSA-008 r4: lo comprobado es lo registrado (oráculo que escribe, hooks).
 // Revisado en COSA-008 r5: el commit no ejecuta hooks; la entrada incluye su tipo.
 // Revisado en COSA-008 r6: el oráculo no mueve HEAD ni la rama; las rutas no siguen enlaces.
+// Revisado en COSA-008 r8: la rama se identifica por su referencia completa, aunque haya una etiqueta homónima.
 // Revisado en COSA-008 r7: tras el oráculo se recomprueba todo el estado del control de versiones; el paquete es un archivo regular.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -288,6 +289,41 @@ describe("contract.herramienta.congelar", () => {
     expect(git(root, "rev-parse", "HEAD^")).toBe(candidate);
     expect(git(root, "log", "-1", "--format=%s")).toBe("V-7 r2: congelar paquete, contrato y oráculo");
     expect(pending(root)).toBe("");
+  });
+
+  test("una etiqueta con el nombre de la rama no cambia nada: congela en la rama, r1 y r2", () => {
+    const root = baseRepo();
+    git(root, "tag", "cosa/V-7"); // etiqueta homónima antes de que exista la rama
+    plan(root);
+    const r1 = freezePackage(root, "V-7");
+    expect(r1.ok).toBe(true);
+    expect(git(root, "symbolic-ref", "HEAD")).toBe("refs/heads/cosa/V-7");
+    expect(git(root, "rev-parse", "refs/heads/cosa/V-7")).toBe(git(root, "rev-parse", "HEAD"));
+    expect(r1.lines[0]).toBe("  rama    cosa/V-7");
+    put(root, "src/ventas/cobrar.ts", "export const cobrar = () => 2;\n");
+    git(root, "add", "-A"); git(root, "commit", "-q", "-m", "candidato r1");
+    const candidate = git(root, "rev-parse", "HEAD");
+    put(root, PKG, git(root, "show", `HEAD:${PKG}`)
+      .replace(/^revision: 1$/m, "revision: 2").replace(/base_commit: \S+/, `base_commit: ${candidate}`));
+    put(root, CONTRACT, "# ventas.cobrar\n\nDevuelve 1, nunca 2.\n");
+    const r2 = freezePackage(root, "V-7");
+    expect(r2).toEqual({ ok: true, lines: [
+      "  rama    cosa/V-7",
+      `  commit  ${git(root, "rev-parse", "HEAD")}`,
+      "Paquete V-7 r2 congelado. Siguiente paso: cosa run V-7",
+    ] });
+    expect(git(root, "symbolic-ref", "HEAD")).toBe("refs/heads/cosa/V-7");
+    expect(git(root, "rev-parse", "HEAD^")).toBe(candidate);
+    expect(git(root, "rev-parse", "refs/tags/cosa/V-7")).toBe(git(root, "rev-parse", "main"));
+  });
+
+  test("una etiqueta homónima no hace pasar por existente una rama que no existe, ni al revés", () => {
+    const root = baseRepo();
+    git(root, "tag", "cosa/V-7");
+    git(root, "branch", "otra-cosa");
+    git(root, "branch", "cosa/V-7", "otra-cosa"); // existe y no es la actual
+    plan(root);
+    expect(freezePackage(root, "V-7")).toEqual({ ok: false, lines: ["FALLA  La rama cosa/V-7 ya existe y no es la actual"] });
   });
 
   test("la CLI congela, explica el uso y sale con su código", () => {
