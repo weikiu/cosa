@@ -3,9 +3,10 @@
 // Revisado en COSA-008 r2: operación del control de versiones en curso y rutas literales.
 // Revisado en COSA-008 r3: un paquete ignorado no es un cambio para congelar.
 // Revisado en COSA-008 r4: lo comprobado es lo registrado (oráculo que escribe, hooks).
+// Revisado en COSA-008 r5: el commit no ejecuta hooks; la entrada incluye su tipo.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync } from "node:fs";
+import { chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { freezePackage } from "../../../tools/cosa/freeze";
 import { scope } from "../../../tools/cosa/scope";
@@ -129,6 +130,10 @@ describe("contract.herramienta.congelar", () => {
       ["crea un archivo permitido", "printf x > tests/acceptance/ventas/snap.txt; exit 1", "tests/acceptance/ventas/snap.txt"],
       ["cambia y borra", `printf x >> ${CONTRACT}; rm ${ORACLE}; exit 1`, `${CONTRACT}, ${ORACLE}`],
       ["modifica y además pasa", `printf x >> ${CONTRACT}; exit 0`, CONTRACT],
+      // Mismo texto, otra entrada: un enlace en lugar del archivo, o el permiso de ejecución.
+      ["cambia el archivo por un enlace con el mismo texto",
+        `t=$(mktemp); cp ${CONTRACT} "$t"; rm ${CONTRACT}; ln -s "$t" ${CONTRACT}; exit 1`, CONTRACT],
+      ["agrega permiso de ejecución", `chmod +x ${CONTRACT}; exit 1`, CONTRACT],
     ];
     for (const [name, command, paths] of cases) {
       const root = baseRepo();
@@ -141,20 +146,33 @@ describe("contract.herramienta.congelar", () => {
     }
   });
 
-  test("si un hook cambia lo registrado, no anuncia el congelamiento y nombra el commit", () => {
-    const hooks: [string, string, string][] = [
-      ["cambia un archivo comprobado", `printf x >> ${CONTRACT} && git add ${CONTRACT}`, CONTRACT],
-      ["agrega un archivo", "printf x > contracts/ventas/extra.md && git add contracts/ventas/extra.md", "contracts/ventas/extra.md"],
+  test("el commit no ejecuta hooks: lo registrado y el mensaje son los comprobados", () => {
+    // Cada hook intenta alterar el commit y deja una marca fuera del árbol si llega a correr.
+    const hooks: [string, string][] = [
+      ["pre-commit", `printf x >> ${CONTRACT} && git add ${CONTRACT} && printf x > contracts/ventas/extra.md && git add contracts/ventas/extra.md`],
+      ["pre-commit", `t=$(mktemp) && cp ${CONTRACT} "$t" && rm ${CONTRACT} && ln -s "$t" ${CONTRACT} && git add ${CONTRACT}`],
+      ["prepare-commit-msg", `printf 'mensaje alternativo\\n' > "$1"`],
+      ["commit-msg", `printf 'mensaje alternativo\\n' > "$1"`],
     ];
-    for (const [name, script, paths] of hooks) {
-      const root = baseRepo();
-      plan(root);
-      put(root, ".git/hooks/pre-commit", `#!/bin/sh\n${script}\n`);
-      chmodSync(join(root, ".git/hooks/pre-commit"), 0o755);
-      const r = freezePackage(root, "V-7");
-      const head = git(root, "rev-parse", "HEAD");
-      expect({ name, ok: r.ok, lines: r.lines.length }).toEqual({ name, ok: false, lines: 1 });
-      expect({ name, line: r.lines[0] }).toEqual({ name, line: `FALLA  El commit ${head} no coincide con lo comprobado: ${paths}; revisalo antes de seguir` });
+    for (const where of ["hooks del repositorio", "core.hooksPath"]) {
+      for (const [hook, script] of hooks) {
+        const name = `${where}: ${hook}: ${script.slice(0, 30)}`;
+        const root = baseRepo();
+        plan(root);
+        const dir = where === "core.hooksPath" ? join(root, ".git/otros-hooks") : join(root, ".git/hooks");
+        if (where === "core.hooksPath") git(root, "config", "core.hooksPath", dir);
+        const marker = join(root, ".git", `corrió-${hook}`);
+        put(root, join(dir, hook).slice(root.length + 1), `#!/bin/sh\ntouch '${marker}'\n${script}\n`);
+        chmodSync(join(dir, hook), 0o755);
+        const planned = git(root, "hash-object", CONTRACT);
+        const r = freezePackage(root, "V-7");
+        expect({ name, ok: r.ok }).toEqual({ name, ok: true });
+        expect({ name, ran: existsSync(marker) }).toEqual({ name, ran: false });
+        expect({ name, msg: git(root, "log", "-1", "--format=%B") }).toEqual({ name, msg: "V-7 r1: congelar paquete, contrato y oráculo" });
+        expect({ name, entry: git(root, "ls-tree", "HEAD", CONTRACT).split(/\s+/).slice(0, 3).join(" ") })
+          .toEqual({ name, entry: `100644 blob ${planned}` });
+        expect({ name, extra: git(root, "ls-tree", "HEAD", "contracts/ventas/extra.md") }).toEqual({ name, extra: "" });
+      }
     }
   });
 

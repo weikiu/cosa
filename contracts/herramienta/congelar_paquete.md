@@ -21,7 +21,7 @@ Se evalúan en este orden y la primera que no se cumple corta con `ok` falso y u
 | 5 | No hay una operación del control de versiones a medio terminar (en git: fusión, rebase, cherry-pick o revert en curso, o archivos sin resolver) | `FALLA  Hay una operación del control de versiones en curso: terminala o cancelala antes de congelar` |
 | 6 | `cosa/packages/<id>.yaml` está entre los cambios sin registrar (un archivo ignorado por el control de versiones no cuenta: no entraría al commit) | `FALLA  cosa/packages/<id>.yaml no tiene cambios para congelar` |
 | 7 | Todos los cambios sin registrar coinciden con `freeze_allow` de `cosa/policy.yaml` **tal como está en `HEAD`** (un cambio a la política no amplía lo que se puede congelar) | `FALLA  Cambios fuera de freeze_allow: <rutas>` |
-| 8 | Correr el oráculo (`acceptance.oracle.check`) no cambia los cambios sin registrar: mismas rutas y mismo contenido antes y después | `FALLA  El oráculo <check> modificó el árbol de trabajo: <rutas>` |
+| 8 | Correr el oráculo (`acceptance.oracle.check`) no cambia los cambios sin registrar: mismas rutas y mismas entradas (tipo y contenido) antes y después | `FALLA  El oráculo <check> modificó el árbol de trabajo: <rutas>` |
 | 9 | El oráculo **falla** sobre el árbol actual | `FALLA  El oráculo <check> ya pasa: no exige ningún cambio` |
 | 10 | La rama actual es `cosa/<id>`, o esa rama no existe todavía | `FALLA  La rama cosa/<id> ya existe y no es la actual` |
 
@@ -35,7 +35,7 @@ Definiciones:
 ## Si todas se cumplen
 
 1. Si la rama actual no es `cosa/<id>`, crea `cosa/<id>` desde `HEAD` y pasa a ella, conservando los cambios sin registrar.
-2. Registra todos los cambios sin registrar en un único commit con el mensaje `<id> r<revision>: congelar paquete, contrato y oráculo`, cuyo **único** padre es `base_commit`. Nunca un commit de fusión.
+2. Registra todos los cambios sin registrar en un único commit con el mensaje `<id> r<revision>: congelar paquete, contrato y oráculo`, cuyo **único** padre es `base_commit`. Nunca un commit de fusión. El commit se registra **sin ejecutar ningún hook** del control de versiones (en git: ni `pre-commit`, ni `prepare-commit-msg`, ni `commit-msg`, ni los que se configuren con `core.hooksPath`): ningún programa ajeno puede cambiar qué entra al commit ni su mensaje. La firma no es un hook: se aplica según la configuración del repositorio.
 3. Devuelve `ok` verdadero y estas líneas exactas:
 
 ```
@@ -44,9 +44,9 @@ Definiciones:
 Paquete <id> r<revision> congelado. Siguiente paso: cosa run <id>
 ```
 
-**Lo comprobado es lo registrado.** Las reglas 2 a 9 comprueban un estado: las rutas de los cambios sin registrar y el contenido de cada una (un borrado es contenido ausente). Ese estado se toma **una vez**, antes de correr el oráculo, y es la referencia de todo lo que sigue. Entre la comprobación y el commit solo corren dos cosas ajenas a `freeze`: el comando del oráculo (regla 8) y los hooks que el control de versiones ejecute al registrar.
+**Lo comprobado es lo registrado.** Las reglas 2 a 9 comprueban un estado: las rutas de los cambios sin registrar y la **entrada** de cada una. La entrada es el tipo (archivo regular, archivo ejecutable o enlace simbólico) más su contenido: los bytes del archivo, o el destino del enlace tal como está escrito, sin seguirlo. Un borrado es entrada ausente. Un archivo y un enlace que lleva a un archivo con el mismo texto son entradas distintas, y también lo son el mismo archivo con y sin permiso de ejecución. Ese estado se toma **una vez**, antes de correr el oráculo, y es la referencia de todo lo que sigue. Entre la comprobación y el commit, lo único ajeno a `freeze` que corre es el comando del oráculo (regla 8), porque el commit no ejecuta hooks.
 
-**Postcondición:** `ok` verdadero garantiza que el commit de congelamiento cambia, respecto de `base_commit`, exactamente esas rutas, con exactamente ese contenido, y nada más. Se comprueba sobre el commit ya registrado. Si no se cumple (por ejemplo, un hook cambió o agregó archivos), `freeze` no anuncia el congelamiento: devuelve `ok` falso con una sola línea `FALLA  El commit <SHA completo> no coincide con lo comprobado: <rutas>; revisalo antes de seguir`, donde `<rutas>` son las que difieren, en orden alfabético. No deshace el commit ni cambia de rama: la persona decide.
+**Postcondición:** `ok` verdadero garantiza que el commit de congelamiento cambia, respecto de `base_commit`, exactamente esas rutas, con exactamente esas entradas (tipo y contenido), y nada más, y que su mensaje es exactamente el indicado. Se comprueba sobre el commit ya registrado, como red de seguridad. Si no se cumple, `freeze` no anuncia el congelamiento: devuelve `ok` falso con una sola línea `FALLA  El commit <SHA completo> no coincide con lo comprobado: <rutas>; revisalo antes de seguir`, donde `<rutas>` son las que difieren, en orden alfabético; si solo difiere el mensaje, `<rutas>` es `mensaje`. No deshace el commit ni cambia de rama: la persona decide.
 
 Después del congelamiento, el árbol de trabajo queda limpio y `cosa scope <id>` informa `Paquete congelado, sin parche de implementación todavía.`
 
