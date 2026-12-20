@@ -50,8 +50,7 @@ function interruption(kind: FailureKind, runtime: string, id: string): [reason: 
 }
 
 function canRestore(vcs: Vcs): vcs is RunVcs {
-  return "worktreePatch" in vcs && typeof vcs.worktreePatch === "function"
-    && "restoreWorktree" in vcs && typeof vcs.restoreWorktree === "function";
+  return "snapshotInterruption" in vcs && typeof vcs.snapshotInterruption === "function";
 }
 
 function saveInterruptedPatch(root: string, pkg: Package, runtime: string, agent: AgentRun, failure: AgentFailure, patch: Buffer): string {
@@ -68,6 +67,7 @@ function saveInterruptedPatch(root: string, pkg: Package, runtime: string, agent
   };
   const header = Object.entries(metadata).map(([key, value]) => `# ${key}: ${JSON.stringify(value)}\n`).join("");
   writeFileSync(file, Buffer.concat([Buffer.from(header), patch]), { flag: "wx", mode: 0o600 });
+  if (!isFile(root, relative(root, file))) throw new Error("No se encontró el parche escrito.");
   return relative(root, file);
 }
 
@@ -107,33 +107,40 @@ export function run(root: string, id: string | undefined, opts: RunOptions = {})
     if (spentMs >= budgetMs) return stop("escalar", `ESCALAR: se agotó el tiempo del perfil (${profile.minutes_max} min).`);
     say(`\nIntento ${attempt + 1}/${profile.attempts_max}${failures.length ? " (reparación)" : ""}`);
 
+    let restore: (() => Buffer) | undefined;
+    try {
+      if (canRestore(vcs)) restore = vcs.snapshotInterruption();
+    } catch (error) {
+      return stop("bloqueado", `No se pudo registrar el estado anterior al intento: ${String(error)}`);
+    }
     const agent = runner.run({ cwd: root, prompt: implementerPrompt(pkg, failures), model: opts.model, timeoutMs: budgetMs - spentMs });
-    const changed = !vcs.isClean();
     const failure = agent.ok ? undefined : agent.failure;
     const detail = agent.ok ? null : failure?.detail ?? agent.error ?? null;
     const cut = failure && interruption(failure.kind, runner.name, pkg.id);
     if (cut) {
       const [reason, action] = cut;
       say(`INTERRUMPIDO: ${reason} (${failure.detail})`);
-      if (changed) {
-        let saved: string | undefined;
+      if (restore) {
+        let patch: Buffer | undefined;
         try {
-          if (canRestore(vcs)) {
-            const patch = vcs.worktreePatch();
-            if (patch) {
-              saved = saveInterruptedPatch(root, pkg, runner.name, agent, failure, patch);
-              say(`  parche a medias guardado en ${saved}`);
-              if (!vcs.restoreWorktree()) throw new Error();
-            }
-          }
-          if (!saved) throw new Error();
-        } catch {
-          say(saved ? "  No se pudo restaurar completamente el árbol de trabajo."
-            : "  No se pudo guardar el parche; no se intentó restaurar el árbol de trabajo.");
+          patch = restore();
+        } catch (error) {
+          say(`  No se pudo capturar y restaurar el intento: ${String(error)}`);
         }
+        if (patch?.length) {
+          try {
+            const saved = saveInterruptedPatch(root, pkg, runner.name, agent, failure, patch);
+            say(`  parche a medias guardado en ${saved}`);
+          } catch (error) {
+            say(`  No se pudo guardar el parche después de restaurar el árbol de trabajo: ${String(error)}`);
+          }
+        }
+      } else if (!vcs.isClean()) {
+        say("  El control de versiones no permite guardar y restaurar el intento interrumpido.");
       }
       return stop("bloqueado", `El intento no cuenta. ${action}`);
     }
+    const changed = !vcs.isClean();
     if (!agent.ok && !changed) {
       // El runtime no llegó a trabajar: no es un intento del implementador.
       return stop("bloqueado", `El runtime "${runner.name}" falló sin producir cambios: ${detail ?? "error desconocido"}`);
