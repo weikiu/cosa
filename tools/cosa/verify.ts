@@ -35,7 +35,7 @@ function verifierPrompt(pkg: Package, freeze: string, candidate: string, control
     `Si no hay CI publicado para el commit, los controles que ejecuta ` + '`cosa verify`' + ` valen como su resultado.`,
     `Terminá tu respuesta con una única línea final, exactamente en este formato:`,
     `DICTAMEN: favorable | desfavorable | pendiente`,
-    `Usá "desfavorable" si encontrás un defecto, y "pendiente" si hay una condición material que el oráculo no cubre.`,
+    `Usá "desfavorable" solo si un control falla o si encontrás un defecto material, según la sección Dictamen de cosa/roles/verificador.md. Los bordes no materiales van en una sección "Bordes no materiales" de tu respuesta, con su reproducción, y no cambian el dictamen.`,
   ].join("\n");
 }
 
