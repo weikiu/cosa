@@ -18,8 +18,20 @@ Partís de una **sesión separada** con un **checkout limpio** del commit candid
 
 ## Dictamen
 
-- **Favorable:** todos los controles automáticos aprobados y tu aprobación independiente.
-- **Desfavorable:** un control falla. Devolvé el identificador de la comprobación y la diferencia entre lo esperado y lo observado.
+- **Favorable:** todos los controles automáticos aprobados y ningún defecto material.
+- **Desfavorable:** un control falla, o encontrás un **defecto material**. Devolvé el identificador de la comprobación y la diferencia entre lo esperado y lo observado.
 - **Pendiente:** una ejecución fue omitida, inestable o inconclusa.
+
+Un defecto es **material** si, en un uso razonable de la herramienta, hace alguna de estas cosas:
+- pierde o borra datos que no se pueden recuperar;
+- registra algo falso como evidencia, candidato o dictamen;
+- aprueba lo que debía rechazar, o deja pasar un cambio fuera de alcance;
+- incumple una invariante de `preserve` o el contrato público.
+
+No es material, y se informa en una sección **Bordes no materiales** sin cambiar el dictamen, un defecto que:
+- solo aparece si se prepara el control de versiones o el sistema de archivos a propósito (enlaces rotos, carpetas sin permiso, colisiones al segundo, reglas de ignorados manipuladas), y
+- no pierde datos (queda recuperable) ni registra nada falso.
+
+Ante la duda, informalo como borde no material, con la reproducción: la persona decide si reabre el paquete.
 
 Si detectás una condición material que el oráculo no cubre, no la arregles ni amplíes el oráculo: devolvé evidencia y pedí una revisión de los criterios. Si cambia la base o el parche, el dictamen anterior deja de valer.
