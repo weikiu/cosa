@@ -1,8 +1,9 @@
 // ORÁCULO PROTEGIDO de paquete.COSA-009.
 // Fallas del runtime: el adaptador de fx las clasifica y un corte del proveedor no consume intentos.
 // Revisado en r2: la restauración usa las reglas de ignorados de HEAD y no borra nada que existiera antes.
+// Revisado en r3: nada destructivo antes de que el parche esté escrito y comprobado.
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readEvidence } from "../../../tools/cosa/controls";
 import { run } from "../../../tools/cosa/run";
@@ -154,6 +155,45 @@ describe("cosa run ante un corte del proveedor", () => {
     }) });
     expect(readFileSync(join(d, "local.cfg"), "utf8")).toBe("mío\n");
     expect(readFileSync(join(runsDir(d), "r1-interrumpido-01.patch"), "utf8")).not.toContain("local.cfg");
+  });
+
+  test("el parche se guarda antes de tocar el árbol: nombre ocupado por un enlace roto y carpeta sin permiso", () => {
+    const agent = () => scripted((r) => {
+      put(r.cwd, "src/a.txt", "a medias\n");
+      put(r.cwd, "src/nuevo.txt", "nuevo\n");
+      return cut("cuota", "HTTP 429");
+    });
+
+    // Un enlace roto ocupa el nombre: el parche va al siguiente libre y el enlace queda.
+    const a = frozenRepo();
+    mkdirSync(runsDir(a), { recursive: true });
+    symlinkSync(join(a, "no-existe"), join(runsDir(a), "r1-interrumpido-01.patch"));
+    const ra = run(a, "X-1", { runner: agent() });
+    expect(ra.lines.at(-2)).toBe("  parche a medias guardado en .cosa/runs/X-1/r1-interrumpido-02.patch");
+    expect(lstatSync(join(runsDir(a), "r1-interrumpido-01.patch")).isSymbolicLink()).toBe(true);
+    expect(lstatSync(join(runsDir(a), "r1-interrumpido-02.patch")).isFile()).toBe(true);
+    expect(git(a, "status", "--porcelain", "--untracked-files=all")).toBe("");
+    git(a, "apply", join(runsDir(a), "r1-interrumpido-02.patch"));
+    expect(readFileSync(join(a, "src/a.txt"), "utf8")).toBe("a medias\n");
+    expect(readFileSync(join(a, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
+
+    // Si no se puede escribir el parche, el árbol queda como lo dejó el agente.
+    const b = frozenRepo();
+    mkdirSync(runsDir(b), { recursive: true });
+    chmodSync(runsDir(b), 0o500);
+    try {
+      const rb = run(b, "X-1", { runner: agent() });
+      expect(rb.decision).toBe("bloqueado");
+      expect(rb.lines.at(-2)!.startsWith("  no se pudo guardar el parche (")).toBe(true);
+      expect(rb.lines.at(-2)!.endsWith("): el árbol quedó como lo dejó el agente")).toBe(true);
+      expect(rb.lines.at(-1)).toBe("El intento no cuenta. Volvé a correr cosa run X-1 cuando se renueve la cuota.");
+      expect(readFileSync(join(b, "src/a.txt"), "utf8")).toBe("a medias\n");
+      expect(readFileSync(join(b, "src/nuevo.txt"), "utf8")).toBe("nuevo\n");
+      expect(yamls(b)).toEqual([]);
+    } finally {
+      chmodSync(runsDir(b), 0o755);
+    }
+    expect(patches(b)).toEqual([]);
   });
 
   test("sin cambios: cada tipo de corte con su frase y su acción, sin parche", () => {

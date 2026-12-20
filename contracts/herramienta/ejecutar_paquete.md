@@ -50,12 +50,13 @@ El adaptador de fx busca esas señales en el campo `error` del JSON, en stderr s
 2. Si el runtime dejó cambios, los guarda en `.cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch` (`NN` de dos dígitos, el siguiente libre de esa revisión) y deja el árbol de trabajo como en `HEAD`. Revisión 2: lo que se guarda y lo que se quita se decide con las **reglas de ignorados de `HEAD`** (los `.gitignore` tal como están en `HEAD`, más `.git/info/exclude` y `core.excludesFile`), nunca con las que haya dejado el agente:
    - **Cambios del intento:** los archivos seguidos que difieren de `HEAD`, más los **archivos nuevos**: los que no existían antes del intento, no están seguidos y no están ignorados según esas reglas.
    - **Restauración:** los archivos seguidos vuelven a su contenido de `HEAD` (incluidos los `.gitignore`) y se quitan los archivos nuevos. **Nada más se borra**: ni un archivo que ya existía antes del intento, aunque el agente lo haya modificado o haya cambiado las reglas que lo ignoraban, ni nada dentro de `.cosa/`, ni un archivo nuevo que esas reglas ignoran.
-   - El parche se escribe después de restaurar y se comprueba que exista antes de anunciarlo. El archivo empieza con líneas de comentario (`# `) con el runtime, el modelo, `kind`, `detail`, tokens y minutos, seguidas del parche; `git apply` sobre `HEAD` reproduce los cambios, incluidos archivos nuevos y binarios.
+   - **Orden (revisión 3): nada destructivo antes de que el parche esté a salvo.** Primero se calcula el parche completo con las reglas de `HEAD`, sin modificar el árbol; se escribe en el siguiente nombre libre y se comprueba que lo escrito sea un archivo regular con exactamente ese contenido. Recién entonces se restaura. Un nombre **libre** es uno donde no hay ninguna entrada: un archivo, una carpeta o un enlace, aunque esté roto, lo ocupan.
+   - Si el parche no se puede escribir o comprobar, **el árbol no se toca**: queda como lo dejó el agente, y la línea del parche se reemplaza por `  no se pudo guardar el parche (<motivo>): el árbol quedó como lo dejó el agente`. El intento igual no cuenta. El archivo empieza con líneas de comentario (`# `) con el runtime, el modelo, `kind`, `detail`, tokens y minutos, seguidas del parche; `git apply` sobre `HEAD` reproduce los cambios, incluidos archivos nuevos y binarios.
 3. Termina con decisión `bloqueado` (código 1) y estas líneas al final, en orden:
 
 ```
 INTERRUMPIDO: <frase>
-  parche a medias guardado en .cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch   ← solo si hubo cambios
+  parche a medias guardado en .cosa/runs/<paquete>/r<revisión>-interrumpido-<NN>.patch   ← solo si hubo cambios y se guardó
 El intento no cuenta. <acción>
 ```
 
