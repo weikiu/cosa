@@ -1,0 +1,60 @@
+package: COSA-009
+revision: 3
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: e21c107112c37ca5a280f4bbbcb2927f6ce93194
+candidate_commit: e6c9bff0fe979e840052695d4c31cdf6945f54de
+context_opened: []
+runtime:
+  name: fx
+  steps: 32
+  tool_calls: 32
+  error: null
+  failure: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/COSA-009.test.ts
+  - bun test tests/acceptance/herramienta/run.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-009:
+    result: aprobado
+  contract.herramienta.ejecutar:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 3.15
+tokens:
+  input: 527166
+  output: 3724
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé COSA-009 r3 en run.ts y vcs.ts. Ante un corte del proveedor, cosa
+  run guarda el parche en el primer nombre libre y verifica su contenido byte
+  por byte antes de restaurar el árbol. Un enlace roto cuenta como nombre
+  ocupado. Si el guardado o la verificación falla, el árbol queda como lo dejó
+  el agente y el intento no cuenta.
+
+
+  Pasaron los 18 tests pedidos y los 122 de la suite completa, además de
+  TypeScript y los controles de estructura y secretos. cosa scope revisó HEAD;
+  comprobé por separado que el diff sin commit solo toca las dos rutas
+  autorizadas.
+
+
+  No hice commits ni toqué archivos protegidos. No se alcanzó ningún límite;
+  queda pendiente el control de alcance sobre el candidato que registre el
+  orquestador.

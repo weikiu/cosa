@@ -1,0 +1,80 @@
+package: COSA-009
+revision: 1
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-sDvRwR/candidato
+base_commit: da5dd791fdd7d437966523afd2198e06ebb07d62
+candidate_commit: 6040fdc33b678ea53612c988865426d76eadecdc
+context_opened: []
+runtime:
+  name: fx
+  steps: 27
+  tool_calls: 27
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-sDvRwR/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-sDvRwR/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/COSA-009.test.ts
+  - bun test tests/acceptance/herramienta/run.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-sDvRwR/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-009:
+    result: aprobado
+  contract.herramienta.ejecutar:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, paquete.COSA-009,
+  contract.herramienta.ejecutar, regression, security con la herramienta de
+  7cb2df2369 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 1.99
+tokens:
+  input: 142536
+  output: 2269
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  COSA-009 r1 — candidato 6040fdc33b678ea53612c988865426d76eadecdc.
+
+
+  Defecto reproducido: el corte puede borrar archivos ignorados y el propio
+  parche de recuperación. En un repositorio temporal, creé un archivo local ya
+  ignorado en .cosa/, simulé que el runtime quitaba esa regla de .gitignore y
+  devolvía HTTP 429. run() terminó en bloqueado y anunció que había guardado el
+  parche, pero tanto el archivo local como el parche habían desaparecido. HEAD
+  quedó intacto y el árbol se reportó limpio.
+
+
+  La causa está en [restoreWorktree()](tools/cosa/vcs.ts#L193-L198): ejecuta git
+  clean -fd antes de restaurar el .gitignore de HEAD. Esto incumple la
+  [invariante de
+  recuperación](contracts/herramienta/ejecutar_paquete.md#L47-L50). El oráculo
+  llama a run() y fxRunner() reales, pero no prueba un corte con cambios en las
+  reglas de ignorados. Ese caso debería incorporarse antes de volver a verificar
+  el paquete.
+
+
+  Reejecuté el oráculo de CI y el control de alcance sobre el commit exacto:
+  TypeScript, estructura, secretos, alcance y las 120 pruebas aprobaron. El
+  checkout quedó sin modificaciones.
+
+
+  DICTAMEN: desfavorable

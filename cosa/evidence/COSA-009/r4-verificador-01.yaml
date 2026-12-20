@@ -1,0 +1,87 @@
+package: COSA-009
+revision: 4
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-6faEG5/candidato
+base_commit: e6c9bff0fe979e840052695d4c31cdf6945f54de
+candidate_commit: d468dadbc897e3dd8860c110cbdb44235e96820b
+context_opened: []
+runtime:
+  name: fx
+  steps: 30
+  tool_calls: 30
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-6faEG5/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-6faEG5/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/COSA-009.test.ts
+  - bun test tests/acceptance/herramienta/run.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-6faEG5/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-009:
+    result: aprobado
+  contract.herramienta.ejecutar:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, paquete.COSA-009,
+  contract.herramienta.ejecutar, regression, security con la herramienta de
+  f0de7998e7 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.76
+tokens:
+  input: 234981
+  output: 3772
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  Verificación independiente de COSA-009 r4, candidato
+  d468dadbc897e3dd8860c110cbdb44235e96820b. El oráculo ejerce el punto de
+  entrada real run() con Git; solo simula el runtime. El parche conserva la
+  interfaz base Vcs, el esquema de evidencia y los códigos de salida. Aprobaron
+  el alcance, la estructura, la seguridad, el chequeo de tipos y las 122
+  pruebas. El checkout quedó intacto.
+
+
+  Encontré dos incumplimientos del contrato, reproducidos a través de run() en
+  repositorios temporales:
+
+
+  1. Un archivo local preexistente entra al stash y desaparece del árbol.
+  local.cfg ya existía y estaba ignorado por .git/info/exclude. El agente agregó
+  !local.cfg a .gitignore sin editar el archivo local y luego devolvió un 429.
+  El archivo debía quedar en su lugar y fuera del stash; en cambio, desapareció
+  del árbol y su contenido quedó en stash@{0}^3. El oráculo no detecta esto
+  porque su archivo local sigue ignorado durante todo el intento.
+
+  2. Dos cortes idénticos pueden producir un diagnóstico falso. Con el mismo
+  contenido, mensaje y fecha de Git, el segundo corte dejó el árbol limpio y los
+  cambios recuperables en el stash existente. Sin embargo,
+  [vcs.ts:186–193](tools/cosa/vcs.ts#L186-L193) interpretó que el identificador
+  no cambiara como prueba de que no se había guardado nada, y run() afirmó que
+  el árbol seguía como lo dejó el agente. La prueba de cortes sucesivos usa
+  contenidos y tipos de falla distintos.
+
+
+  Estos casos requieren revisar el parche y los criterios del oráculo antes de
+  integrar.
+
+
+  DICTAMEN: desfavorable

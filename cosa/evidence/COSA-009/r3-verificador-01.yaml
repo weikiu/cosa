@@ -1,0 +1,78 @@
+package: COSA-009
+revision: 3
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-DG2UiH/candidato
+base_commit: e21c107112c37ca5a280f4bbbcb2927f6ce93194
+candidate_commit: e6c9bff0fe979e840052695d4c31cdf6945f54de
+context_opened: []
+runtime:
+  name: fx
+  steps: 27
+  tool_calls: 27
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-DG2UiH/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-DG2UiH/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/COSA-009.test.ts
+  - bun test tests/acceptance/herramienta/run.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-009-DG2UiH/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-009:
+    result: aprobado
+  contract.herramienta.ejecutar:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, paquete.COSA-009,
+  contract.herramienta.ejecutar, regression, security con la herramienta de
+  a5f79e0ea4 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 2.42
+tokens:
+  input: 169250
+  output: 2967
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  COSA-009 r3 — candidato e6c9bff0fe979e840052695d4c31cdf6945f54de. En una
+  sesión independiente, confirmé que el oráculo llama al run real con Git real;
+  solo simula el runtime. Pasaron TypeScript, alcance, estructura, secretos y
+  las 122 pruebas. El checkout quedó limpio.
+
+
+  Falla: captura-completa-antes-de-restaurar. En un repositorio temporal, guardé
+  una edición de src/a.txt en el índice, volví a dejar su copia de trabajo igual
+  a HEAD y creé src/nuevo.txt. Ante un HTTP 429, run anunció que había guardado
+  el parche y restauró el índice. Pero el parche solo contenía src/nuevo.txt:
+  comprobé con git apply que no recuperaba la edición indexada. Sin el archivo
+  nuevo, run tampoco guardó un parche y dejó el repositorio sucio (MM
+  src/a.txt).
+
+
+  tools/cosa/vcs.ts calcula el parche desde un índice temporal inicializado en
+  HEAD, pero después restaura el índice real. La comprobación de escritura
+  verifica los bytes guardados, no que el parche incluya todo lo que la
+  restauración va a descartar. El oráculo no cubre esta divergencia. Pido
+  revisar los criterios para incluirla y exigir que no se descarte ningún cambio
+  que el parche no permita recuperar.
+
+
+  DICTAMEN: desfavorable
