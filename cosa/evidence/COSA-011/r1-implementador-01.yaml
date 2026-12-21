@@ -1,0 +1,58 @@
+package: COSA-011
+revision: 1
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: fa05c17da2d7d3764bd714cf4e7cc2b9c4b1f8e7
+candidate_commit: 332fac0ae445e93f2ca07f70e018bb2f48b714b8
+context_opened: []
+runtime:
+  name: fx
+  steps: 25
+  tool_calls: 25
+  error: null
+  failure: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/evidence.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.evidencia:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 2.37
+tokens:
+  input: 255947
+  output: 2688
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé cosa evidence <ID>: valida las tres reglas antes de escribir, copia
+  los registros .yaml y verifica la copia byte a byte. Si el destino ya es
+  idéntico, no lo reescribe. Agregué el comando a la ayuda y declaré la
+  capacidad en el manifiesto.
+
+
+  Pasaron las 8 pruebas solicitadas y las 132 de la regresión completa, además
+  de TypeScript, cosa validate y cosa secrets.
+
+
+  Solo cambié las tres rutas autorizadas. No hice commits ni modifiqué el
+  oráculo, el paquete o las políticas. Queda pendiente que scope evalúe el
+  parche una vez que el orquestador lo registre: el comando solo compara
+  commits.

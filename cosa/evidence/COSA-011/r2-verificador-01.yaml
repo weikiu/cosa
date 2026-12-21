@@ -1,0 +1,82 @@
+package: COSA-011
+revision: 2
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-011-j9gtQf/candidato
+base_commit: 332fac0ae445e93f2ca07f70e018bb2f48b714b8
+candidate_commit: bb8519722baef8d91b034d7612c087ca8f7febe2
+context_opened: []
+runtime:
+  name: fx
+  steps: 27
+  tool_calls: 27
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-011-j9gtQf/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-011-j9gtQf/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/evidence.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-011-j9gtQf/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.evidencia:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, contract.herramienta.evidencia,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  05b437726f y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 1.96
+tokens:
+  input: 196450
+  output: 2768
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  Verifiqué COSA-011, revisión 2, sobre
+  bb8519722baef8d91b034d7612c087ca8f7febe2. El checkout quedó limpio.
+
+
+  Controles: aprobados, con 133 pruebas y ningún fallo. El oráculo importa el
+  punto de entrada público copyEvidence y ejecuta la CLI real. Confirmé que se
+  preservan los demás comandos y sus líneas de ayuda, y que copyEvidence no
+  escribe en .cosa/. Las comprobaciones propias también confirmaron que, con
+  destino nuevo, el comando detecta un alta, una baja o un cambio de bytes
+  durante la copia.
+
+
+  Defecto material — contract.herramienta.evidencia, regla 3. Con un destino
+  preexistente, el comando puede declarar idéntica una copia incompleta si
+  termina una verificación en paralelo. Lo reproduje en un directorio temporal:
+  partí de un registro idéntico en ambos lados y agregué r2-verificador-02.yaml
+  al origen inmediatamente después de leer el primer registro durante la
+  comparación. Esperaba ok: false sin modificar el destino. Observé ok: true y
+  Sin cambios … ya tiene los 1 registros, idénticos., aunque el origen ya tenía
+  dos y el destino uno. La rama de destino existente devuelve éxito sin volver a
+  listar el origen (tools/cosa/evidence.ts:56–64).
+
+
+  El oráculo no cubre esa concurrencia. Solicito revisar el criterio de
+  aceptación de la regla 3 antes de integrar.
+
+
+  DICTAMEN: desfavorable

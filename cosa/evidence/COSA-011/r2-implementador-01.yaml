@@ -1,0 +1,57 @@
+package: COSA-011
+revision: 2
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: 332fac0ae445e93f2ca07f70e018bb2f48b714b8
+candidate_commit: bb8519722baef8d91b034d7612c087ca8f7febe2
+context_opened: []
+runtime:
+  name: fx
+  steps: 19
+  tool_calls: 19
+  error: null
+  failure: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/evidence.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  contract.herramienta.evidencia:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 1.72
+tokens:
+  input: 184953
+  output: 2053
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Implementé COSA-011 r2 solo en tools/cosa/evidence.ts. Ahora cosa evidence
+  exige el nombre exacto del paquete y, si detecta que aparecieron o
+  desaparecieron registros durante la copia, informa el fallo y conserva lo ya
+  copiado. No hice commits ni modifiqué el oráculo, el paquete o las políticas.
+
+
+  Pasaron los 9 tests solicitados, tsc --noEmit y cosa validate. cosa scope solo
+  comprobó el congelamiento porque el parche aún no está commiteado; git status
+  confirmó que el único archivo modificado está en la lista autorizada.
+
+
+  Queda sin cobertura automatizada el cambio concurrente del origen durante la
+  copia.
