@@ -84,6 +84,7 @@ Un paquete está terminado cuando su pull request está integrado con merge comm
 | COSA-009 | `cosa run` clasifica las fallas del runtime y un corte del proveedor no consume intentos (pendiente 24) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 4 revisiones, 1 intento cada una | 15,92 en total | 2.680.569 en total (más 723.685 del verificador) | **Integrado** (pull request #24, merge commit `a88ab84`, cadena de 8 commits). r1 a r3 desfavorables; r4 desfavorable con dos bordes sin pérdida aceptados por Edu como pendientes (27). Primer paquete congelado con `cosa freeze` |
 | COSA-010 | La instrucción al verificador aplica el criterio de materialidad (pendiente 26) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 1 revisión, 1 intento | 1,16 | 79.113 (más 156.518 del verificador) | **Integrado** (pull request #27, merge commit `a9a76dc`). Favorable al primer intento |
 | COSA-011 | `cosa evidence <ID>` copia la evidencia a `cosa/evidence/<ID>/` y comprueba que sea idéntica | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 2 revisiones, 1 intento cada una | 4,09 en total | 440.900 en total (más 355.651 del verificador) | **Integrado** (pull request #29, merge commit `fed33ee`). r1 desfavorable; r2 desfavorable con un borde de concurrencia aceptado por Edu como pendiente (28). Su propio cierre fue el primero hecho con `cosa evidence` |
+| COSA-012 | Runtime opencode para `cosa run` y `cosa verify` (`--runtime`, OpenRouter y Ollama, costo real en la evidencia) (pendiente 25) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 2 revisiones; 2 intentos en r1, 1 en r2 | 7,73 en total | 1.429.967 en total (más 516.187 del verificador) | **Integrado** (pull request #33, merge commit `ab955b5`). r1 desfavorable; r2 desfavorable con un defecto previo aceptado por Edu como pendiente (30) |
 
 ## Hallazgos de COSA-001
 
@@ -176,6 +177,13 @@ Un paquete está terminado cuando su pull request está integrado con merge comm
 2. **El defecto real de r1 vino del sistema de archivos de macOS**, que no distingue mayúsculas: `cosa-011` encontraba la evidencia de `COSA-011`. El contrato no exigía que el paquete existiera con el nombre exacto. Comparar contra la lista de la carpeta, no contra lo que resuelve el sistema de archivos, lo cerró.
 3. **El verificador siguió calificando como material una carrera forzada** (escribir un registro justo en medio de la comparación), aun con el criterio de materialidad en la instrucción. El criterio nombra "colisiones al segundo" pero no la concurrencia forzada: la propuesta es sumarla a los ejemplos de borde no material (pendiente 29).
 
+## Hallazgos de COSA-012
+
+1. **opencode es el runtime para bajar costos.** El spike resolvió la misma tarea con `ollama/qwen3-coder:30b` (25 s, sin costo) y con `openrouter/qwen/qwen3-coder` (9 s, USD 0,0082), con el costo por paso en el JSON. `codex exec` no entra en el contexto de un modelo local (unos 100.000 tokens de instrucciones). Los modelos `:free` de OpenRouter fallaron los tres por límites del proveedor: sirven como último recurso.
+2. **Los dos dictámenes desfavorables fueron defectos previos de `verify.ts`** (no registraba `runtime.failure`; `verified_scope` afirma una revisión del agente que no ocurrió). Un paquete que toca un archivo hereda sus defectos ante el verificador.
+3. **El paquete no entraba en su perfil y se congeló igual.** `cosa context` estimaba unos 21.700 tokens frente a los 12.000 de `economico@1`. La r2, de una línea, costó 546.612 tokens en 33 pasos: cada paso reenvía todo lo acumulado. El contexto de un paquete tiene que ser el completo para la tarea, no archivos enteros.
+4. **El verificador repite todos los controles** que `cosa verify` ya corrió, con la suite completa en su contexto. Edu decidió que las pruebas queden en `cosa verify` y en CI (pendiente 31).
+
 ## Pendientes, en orden
 
 Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* no son paquetes: tocan archivos que solo cambian con su aprobación.
@@ -210,6 +218,8 @@ Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* 
 | 27 | Bordes de COSA-009 aceptados: el contrato dice "los ignorados no se tocan" pero un archivo local que el agente deja de ignorar va al stash (recuperable); dos cortes idénticos al segundo hacen que `run` informe que no guardó el stash. Redactar "nada se pierde" y detectar el stash por cantidad de entradas | Paquete chico, cuando se toque `run` | Dictamen de r4 de COSA-009, aceptado por Edu |
 | 28 | Borde de COSA-011 aceptado: con el destino ya idéntico, un registro escrito en `.cosa/runs/<ID>/` durante la comparación queda afuera y el comando responde `Sin cambios`. Arreglo: volver a listar el origen también en esa rama | Paquete chico, cuando se toque `cosa evidence` | Dictamen de r2 de COSA-011, aceptado por Edu |
 | 29 | ~~Sumar la concurrencia forzada (escrituras en paralelo provocadas en un momento exacto) a los ejemplos de borde no material de `cosa/roles/verificador.md`~~ **Hecho** (aprobado por Edu) | Gobierno | Hallazgo 3 de COSA-011 |
+| 30 | Borde de COSA-012 aceptado: si el agente verificador no llega a trabajar, `verified_scope` dice igual "y revisión del parche por agente". Mencionarla solo si hubo dictamen del agente | Paquete chico, cuando se toque `verify` | Dictamen de r2 de COSA-012, aceptado por Edu |
+| 31 | Gasto del runtime (decisión de Edu, 21-12-2026): el verificador no repite los controles, que corren en `cosa verify` y en CI; el contexto de cada paquete es el completo para la tarea, no archivos enteros (la premisa de COSA); al superar `input_tokens_max`, `run` informa y lo registra, sin cortar; el implementador usa opencode con OpenRouter u Ollama | Gobierno (rol del verificador) y paquetes chicos | Hallazgos de COSA-012 |
 | 8 | Adopción parcial ejercitada: perímetro declarado y excepciones heredadas sobre un repositorio de prueba | Paquete más documentación | Requisito de la fase 3 |
 
 ## Si el agente principal es fx
@@ -229,7 +239,7 @@ y docs/FASE-2.md. Prepará el paquete del pendiente N y mostrámelo antes de con
 
 ## Evidencia
 
-La de cada paquete integrado se copia de `.cosa/runs/<ID>/` a `cosa/evidence/<ID>/`. `COSA-001` a `COSA-011` ya están ahí. Desde COSA-011 se copia con `cosa evidence <ID>`. `COSA-008` tiene nueve revisiones: un registro de verificador por revisión y uno de implementador, salvo r1 y r9, con dos (el 01 de r9 es el intento que cortó la cuota). `COSA-007` tiene un registro de implementador y uno de verificador por revisión (`r1`, `r2`, `r3`); sus commits están en la etiqueta `evidencia/COSA-007`, porque el pull request se integró por squash. El primer registro del verificador de `COSA-001` es la corrida sin parche del hallazgo 3. En `COSA-003` los registros 02 y 03 del implementador son relanzamientos sin cambios, y el 02 del verificador es la corrida sin credenciales.
+La de cada paquete integrado se copia de `.cosa/runs/<ID>/` a `cosa/evidence/<ID>/`. `COSA-001` a `COSA-012` ya están ahí. Desde COSA-011 se copia con `cosa evidence <ID>`. `COSA-008` tiene nueve revisiones: un registro de verificador por revisión y uno de implementador, salvo r1 y r9, con dos (el 01 de r9 es el intento que cortó la cuota). `COSA-007` tiene un registro de implementador y uno de verificador por revisión (`r1`, `r2`, `r3`); sus commits están en la etiqueta `evidencia/COSA-007`, porque el pull request se integró por squash. El primer registro del verificador de `COSA-001` es la corrida sin parche del hallazgo 3. En `COSA-003` los registros 02 y 03 del implementador son relanzamientos sin cambios, y el 02 del verificador es la corrida sin credenciales.
 
 ## Cuándo pasar a la fase 3
 
@@ -241,7 +251,7 @@ Cuando se cumplan las tres:
 
 ## Qué no hacer en esta fase
 
-- Aplicar COSA a un proyecto real "para probar". Primero se cierran los pendientes de arriba.
+- ~~Aplicar COSA a un proyecto real "para probar". Primero se cierran los pendientes de arriba.~~ Edu decidió pasar a la **Fase 3** con weikiu (un playground de 100 ejercicios de Python, como el de TypeScript): los pendientes de la herramienta se hacen solo si el proyecto real los pide.
 - Reescribir la especificación. Los cambios propuestos se anotan en `docs/DECISIONES.md` para la v0.2.
 - Agregar dependencias, cambiar de lenguaje o de runtime de agentes sin que Edu lo pida.
 - Optimizar para que los paquetes pasen. El dato que importa es cuántos pasan sin ayuda.
