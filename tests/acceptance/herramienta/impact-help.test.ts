@@ -1,6 +1,7 @@
 // ORÁCULO PROTEGIDO de contract.herramienta.impacto.ayuda.
 // Revisado en COSA-007: la ayuda suma la línea de `cosa new` después de impact.
 // Revisado en COSA-008: suma la línea de `cosa freeze` después de la de `cosa new`.
+// Revisado en COSA-011: suma la línea de `cosa evidence` después de la de `cosa verify`.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -26,6 +27,7 @@ const expectedHelp = [
   "  cosa run <paquete> [--model M]  Lanza al implementador (fx) y repara o escala según el presupuesto",
   "  cosa verify <paquete> [--head R] [--model M] [--no-agent]",
   "                                  Verificación independiente en checkout limpio, con dictamen",
+  "  cosa evidence <ID>              Copia la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/",
   "",
 ].join("\n");
 

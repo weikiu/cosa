@@ -1,0 +1,98 @@
+# Descubrimiento: el cierre de cada paquete pide a Edu copiar .cosa/runs/<ID>/ a
+# cosa/evidence/<ID>/ con cp en su Mac, y al principal comprobarlo con diff -r. Edu pidió
+# simplificarlo (cierre de COSA-010): el principal corre el comando, Edu aprueba el pedido
+# de permiso (cosa/evidence/** es ask) y aprueba la evidencia al integrar el cierre.
+# `cosa find evidencia copiar registro` no devuelve capacidades que escriban evidencia
+# versionada. Leídos: manifests/herramienta.yaml, el contrato y el oráculo de
+# congelar_paquete (forma de reglas y CLI), tools/cosa/cli.ts y el oráculo de la ayuda.
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato 332fac0).
+# En macOS, que no distingue mayúsculas, cosa evidence cosa-011 copió la evidencia de
+# COSA-011 a cosa/evidence/cosa-011/ y luego declaró idéntico a COSA-011. Y un registro
+# escrito durante la copia quedaba afuera con éxito. El contrato suma la regla 0 (el
+# paquete existe con el nombre exacto) y la relectura del origen tras copiar. La segunda
+# no tiene caso en el oráculo: exige escribir en .cosa/runs/ en medio de la copia.
+# Base: el candidato de r1.
+id: COSA-011
+revision: 2
+base_commit: 332fac0ae445e93f2ca07f70e018bb2f48b714b8
+goal: Que cosa evidence <ID> copie la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/ y compruebe que quedó idéntica, sin escribir nada si alguna regla falla
+domain: herramienta
+capability: herramienta.registrar_evidencia
+read_first:
+  - manifests/herramienta.yaml
+  - contracts/herramienta/registrar_evidencia.md
+  - tests/acceptance/herramienta/evidence.test.ts
+  - tests/acceptance/herramienta/impact-help.test.ts
+write_allowlist:
+  - tools/cosa/evidence.ts
+  - tools/cosa/cli.ts
+  - manifests/herramienta.yaml
+work_test:
+  required: false
+  reason: El oráculo cubre la copia byte a byte, cada regla sin efectos, el destino idéntico o distinto y la CLI con su ayuda.
+out_of_scope:
+  - commitear, abrir pull requests o editar docs/
+  - validar los registros contra el esquema de evidencia
+  - borrar o mover nada en .cosa/
+  - cambiar run, verify, freeze o new
+reuse:
+  decision: crear
+  searched:
+    terms: [evidencia, copiar, registro]
+    domains: [pedidos, pedidos.cotizacion, pedidos.confirmacion, promociones, herramienta]
+  candidates:
+    - capability: herramienta.verificar_candidato
+      verdict: descartar
+      reason: Escribe evidencia en .cosa/runs/; su contrato no incluye versionarla
+    - capability: herramienta.congelar_paquete
+      verdict: descartar
+      reason: Congela paquetes; su contrato no toca evidencia
+  note: "Capacidad pública nueva herramienta.registrar_evidencia en manifests/herramienta.yaml (entrypoint tools/cosa/evidence.ts, contrato contracts/herramienta/registrar_evidencia.md, checks [contract.herramienta.evidencia], sin dependencias). copyEvidence(root, id) con node:fs; no llama a git. En cli.ts: case evidence y la línea de ayuda exacta del oráculo, después de verify."
+contract:
+  input: Identificador de paquete con registros en .cosa/runs/<ID>/
+  output: "cosa/evidence/<ID>/ con los registros idénticos y líneas exactas; o Sin cambios si ya estaba idéntico"
+  errors: "Cuatro reglas en orden (0 a 3), cada una con su línea FALLA y sin escribir nada; tras copiar, falla si el origen cambió"
+  effects: Escribe solo dentro de cosa/evidence/<ID>/; no toca .cosa/ ni commitea
+setup:
+  - bun install --frozen-lockfile
+preserve:
+  - Los demás comandos de la CLI y sus líneas de ayuda
+  - .cosa/ no se modifica
+allowed_operations:
+  - editar las rutas de write_allowlist
+  - correr pruebas
+acceptance:
+  oracle:
+    check: contract.herramienta.evidencia
+  ci_checks:
+    - scope
+    - manifests
+    - contract.herramienta.evidencia
+    - contract.herramienta.impacto.ayuda
+    - regression
+    - security
+  commands:
+    local: bun test tests/acceptance/herramienta/evidence.test.ts tests/acceptance/herramienta/impact-help.test.ts
+    ci: bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun test && bun run cosa scope COSA-011
+  cases:
+    - {situación: "registros en .cosa/runs/<ID>/ y sin destino", resultado: "copia byte a byte, una línea nuevo por registro y la línea final"}
+    - {situación: "archivos que no son .yaml y otra evidencia ya versionada", resultado: "se ignoran y no se tocan"}
+    - {situación: "sin registros", resultado: "FALLA sin escribir nada"}
+    - {situación: "ID sin paquete o con otras mayúsculas", resultado: "FALLA No existe cosa/packages/<ID>.yaml sin escribir nada"}
+    - {situación: "el origen cambia durante la copia", resultado: "FALLA cambió durante la copia (sin caso en el oráculo)"}
+    - {situación: "un registro es un enlace o una carpeta", resultado: "FALLA por el primero en orden, sin escribir nada"}
+    - {situación: "destino idéntico", resultado: "Sin cambios, sin reescribir"}
+    - {situación: "destino distinto (un byte, falta, sobra o es un archivo)", resultado: "FALLA sin tocarlo"}
+    - {situación: "CLI", resultado: "códigos 0 y 1, uso sin ID y la línea de ayuda después de verify"}
+budgets: economico@1
+deliver:
+  - parche
+  - comprobaciones ejecutadas
+  - resultados
+  - límites alcanzados
+stop_if:
+  - contrato contradictorio
+  - ruta adicional
+  - dependencia no autorizada
+  - límite agotado

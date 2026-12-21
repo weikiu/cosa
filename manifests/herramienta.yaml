@@ -68,3 +68,10 @@ capabilities:
     contract: contracts/herramienta/congelar_paquete.md
     checks: [contract.herramienta.congelar]
     dependencies: []
+  - id: herramienta.registrar_evidencia
+    summary: Copia la evidencia de un paquete al destino versionado y comprueba que sea idéntica
+    visibility: public
+    entrypoint: tools/cosa/evidence.ts
+    contract: contracts/herramienta/registrar_evidencia.md
+    checks: [contract.herramienta.evidencia]
+    dependencies: []
