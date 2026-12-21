@@ -6,6 +6,7 @@ import { freezePackage } from "./freeze";
 import type { Result } from "./model";
 import { scope, scopePrincipal } from "./scope";
 import { run } from "./run";
+import { opencodeRunner } from "./runner";
 import { secrets } from "./secrets";
 import { verify } from "./verify";
 import { copyEvidence } from "./evidence";
@@ -26,8 +27,9 @@ const HELP = `cosa — herramienta de la semilla COSA v0.1
   cosa validate                   Control "Estructura": esquemas, referencias, cruces y ciclos
   cosa scope <paquete> [--head R] Control "Alcance": parche dentro de write_allowlist
   cosa secrets                    Control "Seguridad" mínimo: secretos evidentes
-  cosa run <paquete> [--model M]  Lanza al implementador (fx) y repara o escala según el presupuesto
-  cosa verify <paquete> [--head R] [--model M] [--no-agent]
+  cosa run <paquete> [--runtime R] [--model M]
+                                  Lanza al implementador (fx u opencode) y repara o escala según el presupuesto
+  cosa verify <paquete> [--head R] [--runtime R] [--model M] [--no-agent]
                                   Verificación independiente en checkout limpio, con dictamen
   cosa evidence <ID>              Copia la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/`;
 
@@ -79,6 +81,18 @@ function finish(r: Result): never {
   process.exit(r.ok ? 0 : 1);
 }
 
+function agentOptions() {
+  const runtime = args.includes("--runtime") ? newOption("--runtime") ?? "" : "fx";
+  if (runtime !== "fx" && runtime !== "opencode") {
+    finish({ ok: false, lines: [`Runtime desconocido "${runtime}": usá fx u opencode`] });
+  }
+  const model = runtime === "opencode" ? newOption("--model") : option("--model");
+  if (runtime === "opencode" && !model) {
+    finish({ ok: false, lines: ["--runtime opencode necesita --model <proveedor/modelo>"] });
+  }
+  return { model, runner: runtime === "opencode" ? opencodeRunner() : undefined };
+}
+
 switch (cmd) {
   case "tree": finish(tree(root));
   case "find": finish(find(root, args));
@@ -108,13 +122,15 @@ switch (cmd) {
       : scope(root, args[0], head));
   }
   case "run": {
-    const model = option("--model");
-    const r = run(root, args[0], { model, log: console.log });
+    const agent = agentOptions();
+    const r = run(root, args[0], { ...agent, log: console.log });
     process.exit(r.decision === "verificar" ? 0 : r.decision === "escalar" ? 2 : 1);
   }
   case "verify": {
-    const head = option("--head"), model = option("--model"), noAgent = flag("--no-agent");
-    const r = verify(root, args[0], { head, model, noAgent, log: console.log });
+    const head = option("--head");
+    const agent = agentOptions();
+    const noAgent = flag("--no-agent");
+    const r = verify(root, args[0], { ...agent, head, noAgent, log: console.log });
     process.exit(r.verdict === "favorable" ? 0 : r.verdict === "pendiente" ? 2 : 1);
   }
   case "evidence": finish(args[0] ? copyEvidence(root, args[0]) : { ok: false, lines: ["Uso: cosa evidence <ID>"] });

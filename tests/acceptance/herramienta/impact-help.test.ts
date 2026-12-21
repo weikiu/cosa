@@ -2,6 +2,7 @@
 // Revisado en COSA-007: la ayuda suma la línea de `cosa new` después de impact.
 // Revisado en COSA-008: suma la línea de `cosa freeze` después de la de `cosa new`.
 // Revisado en COSA-011: suma la línea de `cosa evidence` después de la de `cosa verify`.
+// Revisado en COSA-012: run y verify suman --runtime.
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -24,8 +25,9 @@ const expectedHelp = [
   '  cosa validate                   Control "Estructura": esquemas, referencias, cruces y ciclos',
   '  cosa scope <paquete> [--head R] Control "Alcance": parche dentro de write_allowlist',
   '  cosa secrets                    Control "Seguridad" mínimo: secretos evidentes',
-  "  cosa run <paquete> [--model M]  Lanza al implementador (fx) y repara o escala según el presupuesto",
-  "  cosa verify <paquete> [--head R] [--model M] [--no-agent]",
+  "  cosa run <paquete> [--runtime R] [--model M]",
+  "                                  Lanza al implementador (fx u opencode) y repara o escala según el presupuesto",
+  "  cosa verify <paquete> [--head R] [--runtime R] [--model M] [--no-agent]",
   "                                  Verificación independiente en checkout limpio, con dictamen",
   "  cosa evidence <ID>              Copia la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/",
   "",

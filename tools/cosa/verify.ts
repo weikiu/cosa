@@ -92,6 +92,7 @@ export function verify(root: string, id: string | undefined, opts: VerifyOptions
 
     let agentVerdict: Verdict = "pendiente";
     let agent: ReturnType<Runner["run"]> | undefined;
+    let runtimeError: string | null = null;
     let note = "";
     if (failed.length) {
       note = `Controles fallidos: ${failed.map((f) => f.id).join(", ")}`;
@@ -99,8 +100,10 @@ export function verify(root: string, id: string | undefined, opts: VerifyOptions
       note = "Controles automáticos aprobados. Falta la aprobación independiente de una persona.";
     } else {
       agent = runner.run({ cwd: candidateDir, prompt: verifierPrompt(pkg, freeze, candidate, controls), model: opts.model, timeoutMs: 30 * 60_000 });
-      if (!agent.ok) note = `El runtime "${runner.name}" falló: ${agent.error ?? "error desconocido"}`;
-      else if (!vcs.isClean(candidateDir)) note = "El verificador modificó el checkout; su dictamen no se toma.";
+      if (!agent.ok) {
+        runtimeError = agent.failure?.detail ?? agent.error ?? null;
+        note = `El runtime "${runner.name}" falló: ${runtimeError ?? "error desconocido"}`;
+      } else if (!vcs.isClean(candidateDir)) note = "El verificador modificó el checkout; su dictamen no se toma.";
       else agentVerdict = parseVerdict(agent.output);
     }
 
@@ -112,7 +115,10 @@ export function verify(root: string, id: string | undefined, opts: VerifyOptions
       package: pkg.id, revision: pkg.revision, attempt, role: "verificador",
       model: agent?.model ?? "", session: agent?.session || `checkout limpio ${candidateDir}`,
       base_commit: base, candidate_commit: candidate,
-      context_opened: [], runtime: agent ? { name: runner.name, steps: agent.steps, tool_calls: agent.toolCalls, error: agent.error ?? null } : null,
+      context_opened: [], runtime: agent ? {
+        name: runner.name, steps: agent.steps, tool_calls: agent.toolCalls,
+        error: runtimeError, failure: agent.ok ? null : agent.failure?.kind ?? null,
+      } : null,
       commands: controls.map((c) => c.command), environment: environment(),
       controls: controlsSummary(controls),
       verified_scope: `Controles ${pkg.acceptance.ci_checks.join(", ")} con la herramienta de ${freeze.slice(0, 10)}${agent ? " y revisión del parche por agente" : ""}`,

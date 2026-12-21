@@ -1,0 +1,104 @@
+# Descubrimiento: pendiente 25 de docs/FASE-2.md (y la mitad "modelo por rol" del 26).
+# Spike del 20-12-2026: opencode resolvió una tarea con ollama/qwen3-coder:30b (25 s) y con
+# openrouter/qwen/qwen3-coder (9 s, USD 0,0082, costo por paso en el JSON); codex exec no
+# entra en el contexto de un modelo local (prompt de ~100.000 tokens) y queda descartado.
+# La configuración por OPENCODE_CONFIG_CONTENT funciona sin opencode.json. Alcance aprobado
+# por Edu. `cosa find runtime agente` devuelve herramienta.ejecutar_paquete: se extiende.
+# Leídos: tools/cosa/runner.ts, cli.ts (run, verify, option), run.ts y verify.ts (uso del
+# runner), el esquema de evidencia (cost_usd ya existe) y el oráculo de COSA-009.
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato c59632b).
+# Un corte del proveedor durante verify con opencode deja el dictamen pendiente, pero el
+# registro del verificador descarta runtime.failure (verify.ts nunca lo registró: COSA-009
+# solo tocó run). El contrato de verificar lo exige y el oráculo suma el caso. Base: el
+# candidato de r1.
+id: COSA-012
+revision: 2
+base_commit: c59632b51b4914de595a8608b6fe57b016300efd
+goal: Que cosa run y cosa verify puedan usar opencode como runtime (OpenRouter u Ollama) con --runtime y --model, con las fallas clasificadas y el costo real en la evidencia
+domain: herramienta
+capability: herramienta.ejecutar_paquete
+read_first:
+  - manifests/herramienta.yaml
+  - contracts/herramienta/ejecutar_paquete.md
+  - contracts/herramienta/verificar_candidato.md
+  - tests/acceptance/herramienta/COSA-012.test.ts
+  - tests/acceptance/herramienta/COSA-009.test.ts
+  - tests/acceptance/herramienta/impact-help.test.ts
+write_allowlist:
+  - tools/cosa/runner.ts
+  - tools/cosa/cli.ts
+  - tools/cosa/run.ts
+  - tools/cosa/verify.ts
+work_test:
+  required: false
+  reason: El oráculo usa un opencode simulado y cubre invocación, lectura, cada falla, la CLI de run y verify y la evidencia.
+out_of_scope:
+  - hacer cumplir usd_max del presupuesto
+  - un archivo de configuración con runtime y modelo por rol
+  - cambiar el runtime por defecto (sigue siendo fx)
+  - reintentos automáticos ante cortes
+  - cambiar el esquema de evidencia
+reuse:
+  decision: extender
+  searched:
+    terms: [runtime, agente, modelo]
+    domains: [herramienta]
+  candidates:
+    - capability: herramienta.ejecutar_paquete
+      verdict: usar
+      reason: Define el Runner y la clasificación de fallas de COSA-009; opencode es un Runner más
+    - capability: herramienta.verificar_candidato
+      verdict: usar
+      reason: Recibe el Runner igual que run; solo suma la elección por CLI
+  note: "opencodeRunner en tools/cosa/runner.ts junto a fxRunner, reutilizando failureSignals y classify (que suman rate-limited y DEGRADED). En cli.ts: --runtime para run y verify, los dos errores previos y las líneas de ayuda exactas; el runner elegido se pasa en opts.runner. run.ts y verify.ts solo si hace falta para eso."
+contract:
+  input: "--runtime fx|opencode y --model en run y verify; COSA_OPENCODE, COSA_OLLAMA_URL y la clave del proveedor por entorno"
+  output: AgentRun con tokens y costUsd sumados de los eventos; evidencia con runtime.name opencode, modelo y cost_usd
+  errors: "Fallas clasificadas con la tabla de COSA-009 (más rate-limited y DEGRADED); runtime desconocido u opencode sin modelo terminan con código 1 sin efectos"
+  effects: Ejecuta opencode con permiso de editar y correr comandos dentro del repo y sin salir de él
+setup:
+  - bun install --frozen-lockfile
+preserve:
+  - fxRunner y sus casos de COSA-009
+  - Sin --runtime, run y verify se comportan como hasta ahora
+  - "La interfaz Runner no cambia: opencodeRunner devuelve el mismo AgentRun"
+allowed_operations:
+  - editar las rutas de write_allowlist
+  - correr pruebas
+acceptance:
+  oracle:
+    check: paquete.COSA-012
+  ci_checks:
+    - scope
+    - manifests
+    - paquete.COSA-012
+    - paquete.COSA-009
+    - contract.herramienta.ejecutar
+    - contract.herramienta.verificar
+    - contract.herramienta.impacto.ayuda
+    - regression
+    - security
+  commands:
+    local: bun test tests/acceptance/herramienta/COSA-012.test.ts tests/acceptance/herramienta/COSA-009.test.ts tests/acceptance/herramienta/impact-help.test.ts
+    ci: bunx tsc --noEmit && bun run cosa validate && bun run cosa secrets && bun test && bun run cosa scope COSA-012
+  cases:
+    - {situación: "opencode con un modelo de OpenRouter", resultado: "argumentos exactos, entrada cerrada y solo permisos en la configuración"}
+    - {situación: "modelo ollama/", resultado: "proveedor local con COSA_OLLAMA_URL o localhost"}
+    - {situación: "sin modelo", resultado: "no ejecuta y falla con el detalle exacto"}
+    - {situación: "eventos de una corrida", resultado: "tokens, costo, pasos, herramientas, sesión y último texto"}
+    - {situación: "cada error del proveedor, stderr, código, binario faltante y tiempo", resultado: "su tipo y detalle"}
+    - {situación: "cosa run y cosa verify con --runtime opencode", resultado: "evidencia con runtime, modelo, tokens y costo, sin la clave"}
+    - {situación: "cosa verify con opencode cortado por 429", resultado: "pendiente, código 2 y runtime.failure cuota en la evidencia"}
+    - {situación: "runtime desconocido u opencode sin modelo", resultado: "código 1, una línea, sin efectos"}
+budgets: economico@1
+deliver:
+  - parche
+  - comprobaciones ejecutadas
+  - resultados
+  - límites alcanzados
+stop_if:
+  - contrato contradictorio
+  - ruta adicional
+  - dependencia no autorizada
+  - límite agotado
