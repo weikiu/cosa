@@ -82,6 +82,7 @@ Un paquete está terminado cuando su pull request está integrado con merge comm
 | COSA-007 | `cosa new` arma el borrador de paquete, oráculo y check (pendiente 19) | gpt-6-luna vía fx; verificó gpt-6-sol | 3 revisiones, 1 intento cada una | 2,06 + 0,91 + 1,06 de 30 | 362.397 + 112.363 + 143.825 | **Integrado** (pull request #20, **por squash**: la cadena queda en la etiqueta `evidencia/COSA-007`). r1 y r2 desfavorables; r3 pendiente, aceptado por Edu. Primer paquete en `weikiu/cosa`, con firmas y CI obligatorio |
 | COSA-008 | `cosa freeze` congela un paquete listo (pendiente 19, segunda mitad) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 9 revisiones; 2 intentos en r1 y r9, 1 en el resto | 27,90 en total (r9: 10,34 de 30) | 4.009.734 en total (más 1.850.321 del verificador) | **Integrado** (pull request #22, merge commit `fce2802`, cadena de 19 commits en `main`). r1 a r8 desfavorables; r9 desfavorable con dos bordes aceptados por Edu como pendientes (23) |
 | COSA-009 | `cosa run` clasifica las fallas del runtime y un corte del proveedor no consume intentos (pendiente 24) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 4 revisiones, 1 intento cada una | 15,92 en total | 2.680.569 en total (más 723.685 del verificador) | **Integrado** (pull request #24, merge commit `a88ab84`, cadena de 8 commits). r1 a r3 desfavorables; r4 desfavorable con dos bordes sin pérdida aceptados por Edu como pendientes (27). Primer paquete congelado con `cosa freeze` |
+| COSA-010 | La instrucción al verificador aplica el criterio de materialidad (pendiente 26) | gpt-6.2-sol vía fx; verificó gpt-6.2-sol | 1 revisión, 1 intento | 1,16 | 79.113 (más 156.518 del verificador) | **Integrado** (pull request #27, merge commit `a9a76dc`). Favorable al primer intento |
 
 ## Hallazgos de COSA-001
 
@@ -162,6 +163,12 @@ Un paquete está terminado cuando su pull request está integrado con merge comm
 5. **Costo:** 2,68 M tokens de entrada del implementador en cuatro intentos (946.025 en r1, el mayor de la fase para un solo intento) y 0,72 M del verificador. Un paquete chico sobre el estado de git costó más que COSA-001 a COSA-007 juntos.
 6. **`cosa freeze` funcionó en uso real** en las cuatro revisiones: Edu congeló sin ayuda y la cadena base → congelamiento → candidato quedó correcta.
 
+## Hallazgos de COSA-010
+
+1. **Un paquete chico y bien delimitado salió favorable al primer intento.** Una línea editable, una oración textual en el contrato y un oráculo que lee la instrucción real: 79.113 tokens del implementador, frente a 2,68 M de COSA-009.
+2. **El criterio de materialidad tenía dos fuentes que se contradecían.** El rol decía una cosa y la instrucción de `verify.ts` otra, y mandaba la instrucción. Cambiar el rol, que es gobierno, no alcanzaba; hizo falta este paquete.
+3. **Todavía no hay evidencia de que el criterio baje los desfavorables.** El verificador de COSA-010 no informó bordes no materiales; la prueba es el próximo paquete grande.
+
 ## Pendientes, en orden
 
 Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* no son paquetes: tocan archivos que solo cambian con su aprobación.
@@ -192,7 +199,7 @@ Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* 
 | 23 | Bordes de `cosa freeze` aceptados: si `refs/heads/cosa/<ID>` es simbólica hacia otra rama, el commit avanza esa otra rama; en un repositorio `reftable`, rechaza un paquete listo (falla sin registrar nada) | Paquete chico, cuando se toque `freeze` | Dictamen de r9 de COSA-008, aceptado por Edu |
 | 24 | ~~Errores del runtime: clasificar cuota, autenticación, red y proveedor; un corte por inferencia no cuenta como intento ni se registra como candidato; la causa queda en la evidencia~~ **Hecho en COSA-009** (el intento cortado se guarda en un `git stash`) | Paquete (`tools/cosa/runner.ts`, `run.ts`) | Hallazgo 5 de COSA-008 |
 | 25 | Runtime por un CLI de agente con URL base propia (OpenRouter, Ollama y otras APIs compatibles con OpenAI): un `Runner` más, con la clasificación de COSA-009, runtime, modelo y `cost_usd` en la evidencia, y runtime y modelo elegibles por rol. fx no admite OpenRouter ni modelos locales. Antes de planificarlo, una prueba corta de `codex exec` y `opencode run` con un modelo `:free` y con `qwen3-coder:30b` | Paquete, después del 26 y antes del 17. Decisión de Edu: un CLI existente, no un ciclo de agente propio | Hallazgo 5 de COSA-008 |
-| 26 | Criterio de materialidad del verificador (un borde que exige preparar el control de versiones a propósito, o que no pierde datos ni registra algo incorrecto, es pendiente y no reabre el paquete) y modelo distinto por rol en `run` y `verify` | Criterio **hecho** en `cosa/roles/verificador.md` (aprobado por Edu). Falta un paquete chico: el prompt de `tools/cosa/verify.ts` todavía dice "desfavorable si encontrás un defecto"; que remita al rol. El modelo por rol entra con el 25 | Hallazgos 1 y 4 de COSA-008, hallazgo 4 de COSA-009 |
+| 26 | ~~Criterio de materialidad del verificador~~ **Hecho**: rol en #26 y la instrucción de `verify.ts` en COSA-010. El modelo distinto por rol entra con el 25 | Gobierno y paquete | Hallazgos 1 y 4 de COSA-008, hallazgo 4 de COSA-009 |
 | 27 | Bordes de COSA-009 aceptados: el contrato dice "los ignorados no se tocan" pero un archivo local que el agente deja de ignorar va al stash (recuperable); dos cortes idénticos al segundo hacen que `run` informe que no guardó el stash. Redactar "nada se pierde" y detectar el stash por cantidad de entradas | Paquete chico, cuando se toque `run` | Dictamen de r4 de COSA-009, aceptado por Edu |
 | 8 | Adopción parcial ejercitada: perímetro declarado y excepciones heredadas sobre un repositorio de prueba | Paquete más documentación | Requisito de la fase 3 |
 
@@ -213,7 +220,7 @@ y docs/FASE-2.md. Prepará el paquete del pendiente N y mostrámelo antes de con
 
 ## Evidencia
 
-La de cada paquete integrado se copia de `.cosa/runs/<ID>/` a `cosa/evidence/<ID>/`. `COSA-001` a `COSA-009` ya están ahí. `COSA-008` tiene nueve revisiones: un registro de verificador por revisión y uno de implementador, salvo r1 y r9, con dos (el 01 de r9 es el intento que cortó la cuota). `COSA-007` tiene un registro de implementador y uno de verificador por revisión (`r1`, `r2`, `r3`); sus commits están en la etiqueta `evidencia/COSA-007`, porque el pull request se integró por squash. El primer registro del verificador de `COSA-001` es la corrida sin parche del hallazgo 3. En `COSA-003` los registros 02 y 03 del implementador son relanzamientos sin cambios, y el 02 del verificador es la corrida sin credenciales.
+La de cada paquete integrado se copia de `.cosa/runs/<ID>/` a `cosa/evidence/<ID>/`. `COSA-001` a `COSA-010` ya están ahí. `COSA-008` tiene nueve revisiones: un registro de verificador por revisión y uno de implementador, salvo r1 y r9, con dos (el 01 de r9 es el intento que cortó la cuota). `COSA-007` tiene un registro de implementador y uno de verificador por revisión (`r1`, `r2`, `r3`); sus commits están en la etiqueta `evidencia/COSA-007`, porque el pull request se integró por squash. El primer registro del verificador de `COSA-001` es la corrida sin parche del hallazgo 3. En `COSA-003` los registros 02 y 03 del implementador son relanzamientos sin cambios, y el 02 del verificador es la corrida sin credenciales.
 
 ## Cuándo pasar a la fase 3
 

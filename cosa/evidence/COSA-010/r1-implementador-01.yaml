@@ -1,0 +1,60 @@
+package: COSA-010
+revision: 1
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: 9c544383da2ba65e630c4125c07318b3817dae47
+candidate_commit: 79aac45241ab7a462c4edacbdd54e3deea50fbf5
+context_opened: []
+runtime:
+  name: fx
+  steps: 14
+  tool_calls: 14
+  error: null
+  failure: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/COSA-010.test.ts
+  - bun test tests/acceptance/herramienta/verify.test.ts
+  - bun test tests/acceptance/herramienta/verify-sin-ci.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-010:
+    result: aprobado
+  contract.herramienta.verificar:
+    result: aprobado
+  contract.herramienta.verificar.sin_ci:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+duration_minutes: 1.16
+tokens:
+  input: 79113
+  output: 803
+cost_usd: null
+limits_reached: []
+next_decision: verificar
+summary: >-
+  Reemplacé una sola línea en tools/cosa/verify.ts para que la instrucción al
+  verificador aplique el criterio de materialidad del contrato. El resto de la
+  instrucción, la línea DICTAMEN y su procesamiento quedaron intactos. No hice
+  commits.
+
+
+  Pasaron las 7 pruebas de aceptación solicitadas, cosa validate y git diff
+  --check. El diff local confirma que solo cambió la ruta autorizada.
+
+
+  cosa scope COSA-010 todavía ve el commit de congelamiento, así que el alcance
+  formal del parche queda pendiente hasta que el orquestador lo registre. No se
+  alcanzó ningún límite.
