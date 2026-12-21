@@ -1,5 +1,6 @@
 // ORÁCULO PROTEGIDO de contract.herramienta.evidencia.
 // cosa evidence copia la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/ y comprueba que sea idéntica.
+// Revisado en r2: el paquete tiene que existir con el nombre exacto (volúmenes que no distinguen mayúsculas).
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -18,6 +19,8 @@ const BIN = Buffer.from([0x72, 0x31, 0x0a, 0xc3, 0xb1, 0x00, 0xff, 0x0a]); // by
 function repo(files: Record<string, string | Buffer> = { "r1-implementador-01.yaml": "a: 1\n", "r1-verificador-01.yaml": BIN }): string {
   const root = mkdtempSync(join(tmpdir(), "cosa-evidence-"));
   temps.push(root);
+  mkdirSync(join(root, "cosa/packages"), { recursive: true });
+  writeFileSync(join(root, "cosa/packages/V-1.yaml"), "id: V-1\n");
   for (const [name, body] of Object.entries(files)) {
     mkdirSync(join(root, RUNS), { recursive: true });
     writeFileSync(join(root, RUNS, name), body);
@@ -63,17 +66,28 @@ describe("contract.herramienta.evidencia", () => {
     const r = copyEvidence(root, "V-1");
     expect(r.ok).toBe(true);
     expect(r.lines.at(-1)).toBe("Evidencia de V-1: 1 registros copiados, idénticos a .cosa/runs/V-1/.");
-    expect(snapshot(join(root, "cosa"))).toEqual({
-      evidence: "dir", "evidence/OTRO": "dir", "evidence/OTRO/x.yaml": Buffer.from("otro\n").toString("hex"),
-      "evidence/V-1": "dir", "evidence/V-1/r1-implementador-01.yaml": Buffer.from("a\n").toString("hex"),
+    expect(snapshot(join(root, "cosa/evidence"))).toEqual({
+      OTRO: "dir", "OTRO/x.yaml": Buffer.from("otro\n").toString("hex"),
+      "V-1": "dir", "V-1/r1-implementador-01.yaml": Buffer.from("a\n").toString("hex"),
     });
   });
 
   test("sin evidencia falla sin escribir nada", () => {
     for (const root of [repo({}), repo({ "notas.txt": "x\n" })]) {
       expect(copyEvidence(root, "V-1")).toEqual({ ok: false, lines: ["FALLA  No hay evidencia de V-1 en .cosa/runs/V-1/"] });
-      expect(existsSync(join(root, "cosa"))).toBe(false);
+      expect(existsSync(join(root, "cosa/evidence"))).toBe(false);
     }
+  });
+
+  test("el paquete tiene que existir con el nombre exacto, aunque el volumen no distinga mayúsculas", () => {
+    const root = repo();
+    // Evidencia de un ID sin paquete.
+    mkdirSync(join(root, ".cosa/runs/V-2"), { recursive: true });
+    writeFileSync(join(root, ".cosa/runs/V-2/r1-a.yaml"), "a\n");
+    expect(copyEvidence(root, "V-2")).toEqual({ ok: false, lines: ["FALLA  No existe cosa/packages/V-2.yaml"] });
+    // Otro uso de mayúsculas: en macOS .cosa/runs/v-1 resuelve a V-1, pero el paquete se llama V-1.
+    expect(copyEvidence(root, "v-1")).toEqual({ ok: false, lines: ["FALLA  No existe cosa/packages/v-1.yaml"] });
+    expect(existsSync(join(root, "cosa/evidence"))).toBe(false);
   });
 
   test("un registro que no es un archivo regular falla sin escribir nada", () => {
@@ -83,8 +97,8 @@ describe("contract.herramienta.evidencia", () => {
     mkdirSync(join(dir, RUNS, "r0-x.yaml"));
     expect(copyEvidence(link, "V-1")).toEqual({ ok: false, lines: ["FALLA  .cosa/runs/V-1/r1-b.yaml no es un archivo regular"] });
     expect(copyEvidence(dir, "V-1")).toEqual({ ok: false, lines: ["FALLA  .cosa/runs/V-1/r0-x.yaml no es un archivo regular"] });
-    expect(existsSync(join(link, "cosa"))).toBe(false);
-    expect(existsSync(join(dir, "cosa"))).toBe(false);
+    expect(existsSync(join(link, "cosa/evidence"))).toBe(false);
+    expect(existsSync(join(dir, "cosa/evidence"))).toBe(false);
   });
 
   test("si el destino ya es idéntico no escribe y lo dice; si difiere falla sin tocarlo", () => {
@@ -117,7 +131,7 @@ describe("contract.herramienta.evidencia", () => {
       { cwd: root, encoding: "utf8", env: { ...process.env, COSA_ROOT: root } });
     const none = cli("evidence", "V-9");
     expect(none.status).toBe(1);
-    expect(none.stdout.trim()).toBe("FALLA  No hay evidencia de V-9 en .cosa/runs/V-9/");
+    expect(none.stdout.trim()).toBe("FALLA  No existe cosa/packages/V-9.yaml");
     const ok = cli("evidence", "V-1");
     expect(ok.status).toBe(0);
     expect(ok.stdout.trim().split("\n").at(-1)).toBe("Evidencia de V-1: 2 registros copiados, idénticos a .cosa/runs/V-1/.");

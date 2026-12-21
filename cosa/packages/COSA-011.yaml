@@ -5,9 +5,17 @@
 # `cosa find evidencia copiar registro` no devuelve capacidades que escriban evidencia
 # versionada. Leídos: manifests/herramienta.yaml, el contrato y el oráculo de
 # congelar_paquete (forma de reglas y CLI), tools/cosa/cli.ts y el oráculo de la ayuda.
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato 332fac0).
+# En macOS, que no distingue mayúsculas, cosa evidence cosa-011 copió la evidencia de
+# COSA-011 a cosa/evidence/cosa-011/ y luego declaró idéntico a COSA-011. Y un registro
+# escrito durante la copia quedaba afuera con éxito. El contrato suma la regla 0 (el
+# paquete existe con el nombre exacto) y la relectura del origen tras copiar. La segunda
+# no tiene caso en el oráculo: exige escribir en .cosa/runs/ en medio de la copia.
+# Base: el candidato de r1.
 id: COSA-011
-revision: 1
-base_commit: fa05c17da2d7d3764bd714cf4e7cc2b9c4b1f8e7
+revision: 2
+base_commit: 332fac0ae445e93f2ca07f70e018bb2f48b714b8
 goal: Que cosa evidence <ID> copie la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/ y compruebe que quedó idéntica, sin escribir nada si alguna regla falla
 domain: herramienta
 capability: herramienta.registrar_evidencia
@@ -44,7 +52,7 @@ reuse:
 contract:
   input: Identificador de paquete con registros en .cosa/runs/<ID>/
   output: "cosa/evidence/<ID>/ con los registros idénticos y líneas exactas; o Sin cambios si ya estaba idéntico"
-  errors: "Tres reglas en orden, cada una con su línea FALLA y sin escribir nada"
+  errors: "Cuatro reglas en orden (0 a 3), cada una con su línea FALLA y sin escribir nada; tras copiar, falla si el origen cambió"
   effects: Escribe solo dentro de cosa/evidence/<ID>/; no toca .cosa/ ni commitea
 setup:
   - bun install --frozen-lockfile
@@ -71,6 +79,8 @@ acceptance:
     - {situación: "registros en .cosa/runs/<ID>/ y sin destino", resultado: "copia byte a byte, una línea nuevo por registro y la línea final"}
     - {situación: "archivos que no son .yaml y otra evidencia ya versionada", resultado: "se ignoran y no se tocan"}
     - {situación: "sin registros", resultado: "FALLA sin escribir nada"}
+    - {situación: "ID sin paquete o con otras mayúsculas", resultado: "FALLA No existe cosa/packages/<ID>.yaml sin escribir nada"}
+    - {situación: "el origen cambia durante la copia", resultado: "FALLA cambió durante la copia (sin caso en el oráculo)"}
     - {situación: "un registro es un enlace o una carpeta", resultado: "FALLA por el primero en orden, sin escribir nada"}
     - {situación: "destino idéntico", resultado: "Sin cambios, sin reescribir"}
     - {situación: "destino distinto (un byte, falta, sobra o es un archivo)", resultado: "FALLA sin tocarlo"}

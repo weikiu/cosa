@@ -12,6 +12,7 @@ Copia la evidencia de un paquete desde `.cosa/runs/<ID>/`, que está fuera del c
 
 Ante la primera que se incumple, `ok` es `false`, `lines` tiene una sola línea y **no se escribe nada**.
 
+0. Existe el paquete: una entrada llamada exactamente `<ID>.yaml` en la lista de `cosa/packages/` (revisión 2). La comparación es por nombre exacto contra esa lista, no por lo que resuelva el sistema de archivos: en un volumen que no distingue mayúsculas, `cosa-011` no es `COSA-011`. Si no: `FALLA  No existe cosa/packages/<ID>.yaml`
 1. Hay al menos un registro. Si no: `FALLA  No hay evidencia de <ID> en .cosa/runs/<ID>/`
 2. Cada registro es un archivo regular (no un enlace, aunque apunte a un archivo, ni una carpeta). Si no, por el primero en orden de nombre: `FALLA  .cosa/runs/<ID>/<nombre> no es un archivo regular`
 3. Si `cosa/evidence/<ID>` existe (como lo que sea):
@@ -28,6 +29,8 @@ Evidencia de <ID>: <N> registros copiados, idénticos a .cosa/runs/<ID>/.
 ```
 
 Si una copia no coincide, `ok` es `false` y la última línea es `FALLA  cosa/evidence/<ID>/<nombre> no quedó idéntico a su origen`.
+
+Revisión 2: después de copiar, vuelve a listar los registros de `.cosa/runs/<ID>/`. Si la lista cambió (un registro apareció o desapareció durante la copia), `ok` es `false` y la última línea es `FALLA  .cosa/runs/<ID>/ cambió durante la copia; volvé a correr cosa evidence <ID>`. Lo ya copiado queda: la siguiente corrida lo detecta por la regla 3.
 
 ## CLI
 
