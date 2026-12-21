@@ -1,6 +1,6 @@
 # herramienta.verificar_candidato
 
-**Propietario:** equipo-plataforma · **Visibilidad:** pública · **Punto de entrada:** `tools/cosa/verify.ts` → `verify(root, id, opciones?)` · **CLI:** `cosa verify <paquete> [--head <ref>] [--model <id>] [--no-agent]`
+**Propietario:** equipo-plataforma · **Visibilidad:** pública · **Punto de entrada:** `tools/cosa/verify.ts` → `verify(root, id, opciones?)` · **CLI:** `cosa verify <paquete> [--head <ref>] [--runtime <fx|opencode>] [--model <id>] [--no-agent]`. `--runtime` sigue las reglas de `herramienta.ejecutar_paquete` (sección Runtime opencode)
 
 Verificación independiente de un candidato, con dictamen vinculado a su revisión.
 

@@ -1,6 +1,6 @@
 # herramienta.ejecutar_paquete
 
-**Propietario:** equipo-plataforma · **Visibilidad:** pública · **Punto de entrada:** `tools/cosa/run.ts` → `run(root, id, opciones?)` · **CLI:** `cosa run <paquete> [--model <id>]`
+**Propietario:** equipo-plataforma · **Visibilidad:** pública · **Punto de entrada:** `tools/cosa/run.ts` → `run(root, id, opciones?)` · **CLI:** `cosa run <paquete> [--runtime <fx|opencode>] [--model <id>]`
 
 Ciclo **implementar → controlar → reparar o escalar** para un paquete congelado.
 
@@ -34,9 +34,9 @@ Revisión de `COSA-009`. Cada `AgentRun` con `ok` falso trae `failure: { kind, d
 
 | `kind` | Cuándo (adaptador de fx) |
 |---|---|
-| `cuota` | HTTP 429, `usage_limit_reached` o `rate limit`/`rate limited` (sin distinguir mayúsculas) |
+| `cuota` | HTTP 429, `usage_limit_reached`, `rate limit`/`rate limited` o `rate-limited` (sin distinguir mayúsculas) |
 | `autenticacion` | HTTP 401 o 403, `MissingCredentials` o `unauthorized` |
-| `proveedor` | HTTP 500 a 599 u `overloaded` |
+| `proveedor` | HTTP 500 a 599, `overloaded` o `DEGRADED` |
 | `red` | `ECONNRESET`, `ENOTFOUND`, `ECONNREFUSED`, `fetch failed` o `network` |
 | `tiempo` | Se agotó el tiempo que `run` le dio al runtime |
 | `no_instalado` | No se encontró el ejecutable |
@@ -73,6 +73,48 @@ El intento no cuenta. <acción>
 | `proveedor` | `el proveedor de <runtime> falló (<detail>)` | `Volvé a correr cosa run <paquete> más tarde.` |
 
 `<runtime>` es el `name` del `Runner`. Las demás fallas (`tiempo`, `no_instalado`, `desconocido`) siguen como antes: sin cambios, `bloqueado` con `El runtime "<runtime>" falló sin producir cambios: <detail>`; con cambios, el intento cuenta. En todo registro de evidencia, `runtime.error` es `detail` (o `null`) y `runtime.failure` es `kind` (o `null`).
+
+## Runtime opencode
+
+Revisión de `COSA-012`. `opencodeRunner(binary?)` en `tools/cosa/runner.ts` es un segundo `Runner`, con `name` igual a `opencode`. `binary` es por defecto `COSA_OPENCODE` o, si no está definida, `opencode`. Sirve para modelos de OpenRouter (`openrouter/<modelo>`, con la clave en `OPENROUTER_API_KEY`) y de Ollama (`ollama/<modelo>`).
+
+**Invocación.** Ejecuta, en `cwd`, exactamente `<binary> run --format json -m <model> <prompt>`, con la entrada estándar vacía y cerrada, y el tiempo límite `timeoutMs`. El entorno es el del proceso más `OPENCODE_CONFIG_CONTENT`, un JSON con:
+
+- `permission`: `{ "edit": "allow", "bash": "allow", "external_directory": "deny" }`.
+- Si `model` empieza con `ollama/`, además `provider.ollama`: `{ "npm": "@ai-sdk/openai-compatible", "options": { "baseURL": <COSA_OLLAMA_URL o http://localhost:11434/v1> }, "models": { <model sin "ollama/">: {} } }`. Con otro prefijo no hay clave `provider`.
+
+Sin `model`, no ejecuta nada: `ok` falso, `failure.kind` `desconocido` y `failure.detail` `opencode necesita un modelo, por ejemplo openrouter/qwen/qwen3-coder`.
+
+**Lectura.** La salida estándar tiene un evento JSON por línea; las líneas que no son JSON se ignoran.
+
+| Campo de `AgentRun` | De dónde sale |
+|---|---|
+| `output` | `part.text` del último evento `text` (vacío si no hay) |
+| `session` | `sessionID` del primer evento que lo tenga |
+| `model` | El `model` pedido |
+| `steps` | Cantidad de eventos `step_finish` |
+| `toolCalls` | Cantidad de eventos `tool_use` |
+| `tokens.input` | Suma de `part.tokens.input + part.tokens.cache.read` de los `step_finish` (`null` si no hay ninguno) |
+| `tokens.output` | Suma de `part.tokens.output` de los `step_finish` (`null` si no hay ninguno) |
+| `costUsd` | Suma de `part.cost` de los `step_finish` (`null` si ninguno trae un número) |
+
+**Fallas.** `ok` es verdadero solo si el proceso sale con 0 y no hubo eventos `error`. Cada evento `error` da un texto: `HTTP <error.data.statusCode> · <error.data.message>` si trae `statusCode`, o `<error.data.message>` si no (o `error.name` si no hay mensaje). La falla se clasifica con la tabla de arriba sobre esos textos, en orden, y después sobre stderr. Si nada coincide, `desconocido` con el primer texto, o el final de stderr, o `opencode terminó con código <n>`. Sin ejecutable: `no_instalado` con `No se encontró "<binary>". Instalar opencode (npm install -g opencode-ai) o definir COSA_OPENCODE.`. Tiempo agotado: `tiempo`. Un corte del proveedor se trata igual que con fx.
+
+**CLI.** `cosa run` y `cosa verify` aceptan `--runtime <fx|opencode>`; sin la opción, fx (como hasta ahora). Antes de hacer nada, y con código 1:
+
+- Un runtime que no es `fx` ni `opencode`: `Runtime desconocido "<valor>": usá fx u opencode`.
+- `--runtime opencode` sin `--model`: `--runtime opencode necesita --model <proveedor/modelo>`.
+
+La ayuda cambia las líneas de `run` y `verify` por:
+
+```
+  cosa run <paquete> [--runtime R] [--model M]
+                                  Lanza al implementador (fx u opencode) y repara o escala según el presupuesto
+  cosa verify <paquete> [--head R] [--runtime R] [--model M] [--no-agent]
+                                  Verificación independiente en checkout limpio, con dictamen
+```
+
+**Evidencia.** Con opencode, cada registro lleva `runtime.name` `opencode`, el `model` pedido, `tokens` y `cost_usd` como arriba. La clave de OpenRouter no se lee ni se registra: llega a opencode por el entorno.
 
 ## Efectos
 
