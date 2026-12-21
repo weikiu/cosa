@@ -5,12 +5,7 @@ Partís de una **sesión separada** con un **checkout limpio** del commit candid
 ## Pasos
 
 1. Leé el paquete congelado, el contrato y el diff entre el commit de congelamiento y el candidato. No leas las notas del implementador antes de formar tu propio juicio.
-2. Ejecutá vos mismo, sobre el candidato exacto:
-   - `bun run cosa scope <ID> --head <candidato>`
-   - `bun run cosa validate`
-   - `bun run cosa secrets`
-   - el comando del oráculo (`acceptance.commands.ci`)
-   - `bun test`
+2. No repitas los controles: `cosa verify` ya los ejecutó con la herramienta del congelamiento, CI los corre sobre el commit, y sus resultados vienen en la instrucción. Corré solo comprobaciones puntuales que los controles no cubren (un caso que reproducís, una prueba concreta), con la salida acotada. Nunca la suite completa.
 3. Si no hay CI publicado para el commit, los controles que ejecuta `cosa verify` valen como su resultado.
 4. Comprobá que las pruebas ejercen el punto de entrada real y que el parche preserva las invariantes del contrato y lo listado en `preserve`.
 5. Revisá los supuestos del parche con comprobaciones propias: entradas límite, errores, efectos laterales, consumidores declarados.

@@ -1,0 +1,91 @@
+package: COSA-012
+revision: 1
+attempt: 1
+role: verificador
+model: gpt-6.2-sol
+session: checkout limpio
+  /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-012-GyHTgr/candidato
+base_commit: 8450879a5f7396c376243a765f6a7cd8dda1a30d
+candidate_commit: c59632b51b4914de595a8608b6fe57b016300efd
+context_opened: []
+runtime:
+  name: fx
+  steps: 32
+  tool_calls: 32
+  error: null
+commands:
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-012-GyHTgr/congelamiento/tools/cosa/cli.ts
+    scope $COSA_PACKAGE
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-012-GyHTgr/congelamiento/tools/cosa/cli.ts
+    validate
+  - bun test tests/acceptance/herramienta/COSA-012.test.ts
+  - bun test tests/acceptance/herramienta/COSA-009.test.ts
+  - bun test tests/acceptance/herramienta/run.test.ts
+  - bun test tests/acceptance/herramienta/verify.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun
+    /var/folders/0l/t85_dktn1hv9_bzpw_hh976m0000gn/T/cosa-verify-COSA-012-GyHTgr/congelamiento/tools/cosa/cli.ts
+    secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-012:
+    result: aprobado
+  paquete.COSA-009:
+    result: aprobado
+  contract.herramienta.ejecutar:
+    result: aprobado
+  contract.herramienta.verificar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: aprobado
+  regression:
+    result: aprobado
+  security:
+    result: aprobado
+verified_scope: Controles scope, manifests, paquete.COSA-012, paquete.COSA-009,
+  contract.herramienta.ejecutar, contract.herramienta.verificar,
+  contract.herramienta.impacto.ayuda, regression, security con la herramienta de
+  3f4913e3e6 y revisión del parche por agente
+verdict: desfavorable
+duration_minutes: 3.1
+tokens:
+  input: 232022
+  output: 3879
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  COSA-012 r1 — candidato c59632b51b4914de595a8608b6fe57b016300efd
+
+
+  Defecto material — contract.herramienta.verificar: la evidencia pierde la
+  clasificación del fallo. Reproduje cosa verify X-1 --runtime opencode --model
+  openrouter/qwen/qwen3-coder con un opencode simulado que emite un evento error
+  con statusCode: 429 y sale con código 1. El verificador devuelve correctamente
+  código 2 y dictamen pendiente. La evidencia registra runtime.error: "HTTP 429
+  · Too many requests", pero omite runtime.failure. El
+  [contrato](contracts/herramienta/ejecutar_paquete.md#fallas-del-runtime) exige
+  runtime.failure: cuota para ese caso. El adaptador clasifica el fallo; el
+  registro de [verify](tools/cosa/verify.ts#L115) descarta el tipo. El oráculo
+  prueba la clasificación en el adaptador y la evidencia en una verificación
+  exitosa, pero no combina ambos caminos. Pido incorporar ese caso a los
+  criterios de aceptación.
+
+
+  Evidencia de la sesión independiente. Confirmé que el oráculo ejecuta la CLI
+  real de run y verify, sustituyendo solo el binario opencode. La interfaz
+  Runner no cambió, COSA-009 pasó y comprobé que verify usa fx tanto por defecto
+  como con --runtime fx. Pasaron alcance, TypeScript, estructura, secretos y la
+  regresión completa: 145 pruebas, 0 fallos. No encontré CI publicado para ese
+  SHA; tomé los controles informados por cosa verify como su resultado. No usé
+  proveedores reales y el checkout quedó limpio.
+
+
+  DICTAMEN: desfavorable

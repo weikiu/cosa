@@ -1,0 +1,68 @@
+package: COSA-012
+revision: 1
+attempt: 1
+role: implementador
+model: gpt-6.2-sol
+session: ""
+base_commit: 8450879a5f7396c376243a765f6a7cd8dda1a30d
+candidate_commit: 3f4913e3e64f38f2a2bc76e3224ce646c3e2bc9c
+context_opened: []
+runtime:
+  name: fx
+  steps: 25
+  tool_calls: 25
+  error: null
+  failure: null
+commands:
+  - bun tools/cosa/cli.ts scope $COSA_PACKAGE
+  - bun tools/cosa/cli.ts validate
+  - bun test tests/acceptance/herramienta/COSA-012.test.ts
+  - bun test tests/acceptance/herramienta/COSA-009.test.ts
+  - bun test tests/acceptance/herramienta/run.test.ts
+  - bun test tests/acceptance/herramienta/verify.test.ts
+  - bun test tests/acceptance/herramienta/impact-help.test.ts
+  - bun test
+  - bun tools/cosa/cli.ts secrets
+environment: bun 1.3.14 · darwin-arm64
+controls:
+  scope:
+    result: aprobado
+  manifests:
+    result: aprobado
+  paquete.COSA-012:
+    result: fallido
+  paquete.COSA-009:
+    result: aprobado
+  contract.herramienta.ejecutar:
+    result: aprobado
+  contract.herramienta.verificar:
+    result: aprobado
+  contract.herramienta.impacto.ayuda:
+    result: fallido
+  regression:
+    result: fallido
+  security:
+    result: aprobado
+duration_minutes: 1.65
+tokens:
+  input: 262036
+  output: 1415
+cost_usd: null
+limits_reached: []
+next_decision: reparar
+summary: >-
+  Me detuve por stop_if: contrato contradictorio. COSA-012 exige que opencode no
+  salga del repositorio, pero el oráculo exige habilitar Bash. Según la
+  [documentación de
+  OpenCode](https://opencode.ai/docs/permissions/#directories), el shell corre
+  con los permisos del usuario y la detección de rutas externas es parcial:
+  external_directory: deny no es un sandbox.
+
+
+  Corrí las tres suites pedidas sobre el árbol intacto. COSA-009 pasó; COSA-012
+  no pudo cargar porque opencodeRunner aún no existe, y falló la comprobación de
+  la nueva ayuda. No edité archivos ni hice commits.
+
+
+  Queda definir si alcanza con aplicar los permisos de OpenCode o si se requiere
+  aislamiento real del proceso.
