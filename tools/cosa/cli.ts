@@ -8,6 +8,7 @@ import { scope, scopePrincipal } from "./scope";
 import { run } from "./run";
 import { secrets } from "./secrets";
 import { verify } from "./verify";
+import { copyEvidence } from "./evidence";
 import { validate } from "./validate";
 
 const root = process.env.COSA_ROOT ?? process.cwd();
@@ -27,7 +28,8 @@ const HELP = `cosa — herramienta de la semilla COSA v0.1
   cosa secrets                    Control "Seguridad" mínimo: secretos evidentes
   cosa run <paquete> [--model M]  Lanza al implementador (fx) y repara o escala según el presupuesto
   cosa verify <paquete> [--head R] [--model M] [--no-agent]
-                                  Verificación independiente en checkout limpio, con dictamen`;
+                                  Verificación independiente en checkout limpio, con dictamen
+  cosa evidence <ID>              Copia la evidencia de .cosa/runs/<ID>/ a cosa/evidence/<ID>/`;
 
 /** Valor de una opción `--nombre valor`, y los argumentos posicionales restantes. */
 function option(name: string): string | undefined {
@@ -115,6 +117,7 @@ switch (cmd) {
     const r = verify(root, args[0], { head, model, noAgent, log: console.log });
     process.exit(r.verdict === "favorable" ? 0 : r.verdict === "pendiente" ? 2 : 1);
   }
+  case "evidence": finish(args[0] ? copyEvidence(root, args[0]) : { ok: false, lines: ["Uso: cosa evidence <ID>"] });
   case "validate": {
     const findings = validate(root);
     for (const f of findings) console.log(`${f.level === "error" ? "ERROR" : "aviso"}  [${f.rule}] ${f.where}: ${f.message}`);
