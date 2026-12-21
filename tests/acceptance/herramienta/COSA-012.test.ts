@@ -1,6 +1,7 @@
 // ORÁCULO PROTEGIDO de paquete.COSA-012.
 // Runtime opencode: invocación, lectura de eventos, clasificación de fallas, CLI y evidencia.
 // Usa un opencode simulado: no hay red ni costo.
+// Revisado en r2: la evidencia de verify también lleva runtime.failure.
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, readdirSync, readFileSync } from "node:fs";
@@ -197,8 +198,21 @@ describe("CLI con --runtime", () => {
     expect(r.status).toBe(0);
     expect(f.args().slice(0, 5)).toEqual(["run", "--format", "json", "-m", "ollama/qwen3-coder:30b"]);
     const e = readEvidence(root, "X-1").at(-1)!;
-    expect(e).toMatchObject({ role: "verificador", verdict: "favorable", runtime: { name: "opencode" } });
+    expect(e).toMatchObject({ role: "verificador", verdict: "favorable", runtime: { name: "opencode", failure: null, error: null } });
     expect((e as unknown as { cost_usd: number }).cost_usd).toBeCloseTo(0.002, 10);
+  });
+
+  test("cosa verify con opencode cortado por el proveedor: pendiente y el tipo de falla en la evidencia", () => {
+    const root = frozenRepo();
+    put(root, "src/a.txt", "hola\n");
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "parche");
+    const f = fake({ events: [error({ message: "Too many requests", statusCode: 429 })], exit: 1 });
+    const r = cli(root, { COSA_OPENCODE: f.bin }, "verify", "X-1", "--runtime", "opencode", "--model", "openrouter/qwen/qwen3-coder");
+    expect(r.status).toBe(2);
+    const e = readEvidence(root, "X-1").at(-1)!;
+    expect(e).toMatchObject({ role: "verificador", verdict: "pendiente",
+      runtime: { name: "opencode", failure: "cuota", error: "HTTP 429 · Too many requests" } });
   });
 
   test("runtime desconocido u opencode sin modelo: código 1, una línea y sin efectos", () => {

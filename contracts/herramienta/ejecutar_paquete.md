@@ -114,7 +114,7 @@ La ayuda cambia las líneas de `run` y `verify` por:
                                   Verificación independiente en checkout limpio, con dictamen
 ```
 
-**Evidencia.** Con opencode, cada registro lleva `runtime.name` `opencode`, el `model` pedido, `tokens` y `cost_usd` como arriba. La clave de OpenRouter no se lee ni se registra: llega a opencode por el entorno.
+**Evidencia.** Con opencode, cada registro, de `run` y de `verify`, lleva `runtime.name` `opencode`, el `model` pedido, `tokens`, `cost_usd` como arriba, y `runtime.error` y `runtime.failure` como en cualquier runtime. La clave de OpenRouter no se lee ni se registra: llega a opencode por el entorno.
 
 ## Efectos
 

@@ -6,9 +6,15 @@
 # por Edu. `cosa find runtime agente` devuelve herramienta.ejecutar_paquete: se extiende.
 # Leídos: tools/cosa/runner.ts, cli.ts (run, verify, option), run.ts y verify.ts (uso del
 # runner), el esquema de evidencia (cost_usd ya existe) y el oráculo de COSA-009.
+#
+# Revisión 2, aprobada por Edu: dictamen desfavorable a la revisión 1 (candidato c59632b).
+# Un corte del proveedor durante verify con opencode deja el dictamen pendiente, pero el
+# registro del verificador descarta runtime.failure (verify.ts nunca lo registró: COSA-009
+# solo tocó run). El contrato de verificar lo exige y el oráculo suma el caso. Base: el
+# candidato de r1.
 id: COSA-012
-revision: 1
-base_commit: 8450879a5f7396c376243a765f6a7cd8dda1a30d
+revision: 2
+base_commit: c59632b51b4914de595a8608b6fe57b016300efd
 goal: Que cosa run y cosa verify puedan usar opencode como runtime (OpenRouter u Ollama) con --runtime y --model, con las fallas clasificadas y el costo real en la evidencia
 domain: herramienta
 capability: herramienta.ejecutar_paquete
@@ -83,6 +89,7 @@ acceptance:
     - {situación: "eventos de una corrida", resultado: "tokens, costo, pasos, herramientas, sesión y último texto"}
     - {situación: "cada error del proveedor, stderr, código, binario faltante y tiempo", resultado: "su tipo y detalle"}
     - {situación: "cosa run y cosa verify con --runtime opencode", resultado: "evidencia con runtime, modelo, tokens y costo, sin la clave"}
+    - {situación: "cosa verify con opencode cortado por 429", resultado: "pendiente, código 2 y runtime.failure cuota en la evidencia"}
     - {situación: "runtime desconocido u opencode sin modelo", resultado: "código 1, una línea, sin efectos"}
 budgets: economico@1
 deliver:
