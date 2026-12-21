@@ -45,9 +45,9 @@ interface FxJson {
 
 // El orden importa incluso cuando las señales vienen de fuentes distintas.
 const failureSignals: [FailureKind, RegExp][] = [
-  ["cuota", /\bHTTP\s+429\b|usage_limit_reached|\brate limit(?:ed)?\b/i],
+  ["cuota", /\bHTTP\s+429\b|usage_limit_reached|\brate[ -]limit(?:ed)?\b/i],
   ["autenticacion", /\bHTTP\s+40[13]\b|MissingCredentials|\bunauthorized\b/i],
-  ["proveedor", /\bHTTP\s+5\d{2}\b|\boverloaded\b/i],
+  ["proveedor", /\bHTTP\s+5\d{2}\b|\boverloaded\b|\bDEGRADED\b/i],
   ["red", /ECONNRESET|ENOTFOUND|ECONNREFUSED|\bfetch failed\b|\bnetwork\b/i],
 ];
 
@@ -111,6 +111,88 @@ export function fxRunner(binary = process.env.COSA_FX ?? "fx"): Runner {
         error: failure?.detail,
         durationMs,
       };
+    },
+  };
+}
+
+interface OpencodeEvent {
+  type?: string;
+  sessionID?: string;
+  part?: { text?: string; tokens?: { input?: number; output?: number; cache?: { read?: number } }; cost?: number };
+  error?: { name?: string; data?: { statusCode?: number; message?: string } };
+}
+
+/** Ejecuta una sesión nueva de opencode y traduce sus eventos al resultado común. */
+export function opencodeRunner(binary = process.env.COSA_OPENCODE ?? "opencode"): Runner {
+  return {
+    name: "opencode",
+    run({ cwd, prompt, model, timeoutMs }) {
+      const started = Date.now();
+      const result: AgentRun = {
+        ok: false, output: "", model: model ?? "", session: "", steps: 0, toolCalls: 0,
+        tokens: { input: null, output: null }, costUsd: null, durationMs: 0,
+      };
+      const finish = (failure?: AgentFailure): AgentRun => ({
+        ...result, ok: !failure, failure, error: failure?.detail, durationMs: Date.now() - started,
+      });
+      if (!model) return finish({ kind: "desconocido", detail: "opencode necesita un modelo, por ejemplo openrouter/qwen/qwen3-coder" });
+
+      const config = {
+        permission: { edit: "allow", bash: "allow", external_directory: "deny" },
+        ...(model.startsWith("ollama/") ? { provider: { ollama: {
+          npm: "@ai-sdk/openai-compatible",
+          options: { baseURL: process.env.COSA_OLLAMA_URL ?? "http://localhost:11434/v1" },
+          models: { [model.slice("ollama/".length)]: {} },
+        } } } : {}),
+      };
+      const r = spawnSync(binary, ["run", "--format", "json", "-m", model, prompt], {
+        cwd, env: { ...process.env, OPENCODE_CONFIG_CONTENT: JSON.stringify(config) },
+        stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024,
+      });
+
+      const errors: string[] = [];
+      let steps = 0, toolCalls = 0, input = 0, output = 0;
+      for (const line of (r.stdout ?? "").split("\n")) {
+        let event: OpencodeEvent | null;
+        try { event = JSON.parse(line); } catch { continue; }
+        if (!event || typeof event !== "object") continue;
+        if (!result.session && typeof event.sessionID === "string") result.session = event.sessionID;
+        const part = event.part;
+        switch (event.type) {
+          case "text":
+            if (typeof part?.text === "string") result.output = part.text;
+            break;
+          case "tool_use": toolCalls++; break;
+          case "step_finish":
+            steps++;
+            input += (part?.tokens?.input ?? 0) + (part?.tokens?.cache?.read ?? 0);
+            output += part?.tokens?.output ?? 0;
+            if (typeof part?.cost === "number") result.costUsd = (result.costUsd ?? 0) + part.cost;
+            break;
+          case "error": {
+            const data = event.error?.data;
+            const message = data?.message?.trim() || event.error?.name?.trim() || "";
+            errors.push(data?.statusCode == null ? message : `HTTP ${data.statusCode}${message ? ` · ${message}` : ""}`);
+            break;
+          }
+        }
+      }
+      result.steps = steps;
+      result.toolCalls = toolCalls;
+      if (steps) result.tokens = { input, output };
+
+      if (r.error) {
+        const code = (r.error as NodeJS.ErrnoException).code;
+        if (code === "ENOENT") return finish({ kind: "no_instalado",
+          detail: `No se encontró "${binary}". Instalar opencode (npm install -g opencode-ai) o definir COSA_OPENCODE.` });
+        if (code === "ETIMEDOUT") return finish({ kind: "tiempo", detail: "Tiempo agotado" });
+      }
+      if (!r.error && r.status === 0 && !errors.length) return finish();
+      const stderr = (r.stderr ?? "").trim();
+      const fallback = r.error?.message || `opencode terminó con ${r.signal ? `la señal ${r.signal}` : `código ${r.status}`}`;
+      const failure = classify([...errors, stderr], fallback);
+      if (failure.kind === "desconocido" && !errors.some(Boolean) && stderr) failure.detail = stderr.slice(-300);
+      return finish(failure);
     },
   };
 }
