@@ -90,3 +90,7 @@ checks:
     kind: acceptance
     command: "bun test tests/acceptance/herramienta/COSA-010.test.ts"
     paths: [tests/acceptance/herramienta/COSA-010.test.ts, tests/acceptance/herramienta/fixture.ts]
+  contract.herramienta.evidencia:
+    kind: acceptance
+    command: bun test tests/acceptance/herramienta/evidence.test.ts
+    paths: [tests/acceptance/herramienta/evidence.test.ts]
