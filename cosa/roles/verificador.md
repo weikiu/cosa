@@ -29,7 +29,7 @@ Un defecto es **material** si, en un uso razonable de la herramienta, hace algun
 - incumple una invariante de `preserve` o el contrato público.
 
 No es material, y se informa en una sección **Bordes no materiales** sin cambiar el dictamen, un defecto que:
-- solo aparece si se prepara el control de versiones o el sistema de archivos a propósito (enlaces rotos, carpetas sin permiso, colisiones al segundo, reglas de ignorados manipuladas), y
+- solo aparece si se prepara el control de versiones, el sistema de archivos o la ejecución a propósito (enlaces rotos, carpetas sin permiso, colisiones al segundo, reglas de ignorados manipuladas, escrituras en paralelo provocadas en un momento exacto), y
 - no pierde datos (queda recuperable) ni registra nada falso.
 
 Ante la duda, informalo como borde no material, con la reproducción: la persona decide si reabre el paquete.

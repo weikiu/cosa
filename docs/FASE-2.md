@@ -209,7 +209,7 @@ Cada uno se acuerda con Edu antes de planificarlo. Los marcados como *gobierno* 
 | 26 | ~~Criterio de materialidad del verificador~~ **Hecho**: rol en #26 y la instrucción de `verify.ts` en COSA-010. El modelo distinto por rol entra con el 25 | Gobierno y paquete | Hallazgos 1 y 4 de COSA-008, hallazgo 4 de COSA-009 |
 | 27 | Bordes de COSA-009 aceptados: el contrato dice "los ignorados no se tocan" pero un archivo local que el agente deja de ignorar va al stash (recuperable); dos cortes idénticos al segundo hacen que `run` informe que no guardó el stash. Redactar "nada se pierde" y detectar el stash por cantidad de entradas | Paquete chico, cuando se toque `run` | Dictamen de r4 de COSA-009, aceptado por Edu |
 | 28 | Borde de COSA-011 aceptado: con el destino ya idéntico, un registro escrito en `.cosa/runs/<ID>/` durante la comparación queda afuera y el comando responde `Sin cambios`. Arreglo: volver a listar el origen también en esa rama | Paquete chico, cuando se toque `cosa evidence` | Dictamen de r2 de COSA-011, aceptado por Edu |
-| 29 | Sumar la concurrencia forzada (escrituras en paralelo provocadas en un momento exacto) a los ejemplos de borde no material de `cosa/roles/verificador.md` | Gobierno | Hallazgo 3 de COSA-011 |
+| 29 | ~~Sumar la concurrencia forzada (escrituras en paralelo provocadas en un momento exacto) a los ejemplos de borde no material de `cosa/roles/verificador.md`~~ **Hecho** (aprobado por Edu) | Gobierno | Hallazgo 3 de COSA-011 |
 | 8 | Adopción parcial ejercitada: perímetro declarado y excepciones heredadas sobre un repositorio de prueba | Paquete más documentación | Requisito de la fase 3 |
 
 ## Si el agente principal es fx
