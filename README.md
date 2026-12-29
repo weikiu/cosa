@@ -1,159 +1,163 @@
-# Semilla COSA v0.1
+# COSA Seed v0.1
 
-Repositorio de partida para desarrollar software con una arquitectura orientada al contexto: un agente encuentra, entiende y modifica una capacidad leyendo un subconjunto acotado del código, y CI comprueba que el mapa del sistema sigue siendo verdadero.
+**English** · [Español](docs/README.es.md)
 
-**¿Primera vez acá?** Empezá por [la guía de COSA](docs/COSA.md): explica la idea con ejemplos, sin jerga.
+> The rest of the documentation, the contracts and the example domains are in Spanish.
 
-La herramienta `cosa` es un dominio más del repositorio y se construye con su propio flujo: un paquete congelado, un agente implementador lanzado con [fx](https://fx.sh) y una verificación independiente. Ver [Autoconstrucción](#autoconstrucción).
+A starter repository for building software with a context-oriented architecture: an agent finds, understands and modifies a capability by reading a bounded subset of the code, and CI checks that the map of the system is still true.
 
-Implementa la conformidad mínima de la sección 10 de [`cosa/SPEC.md`](cosa/SPEC.md): índice raíz, manifiestos y contratos versionados, validación de dependencias, perfil de presupuestos, paquetes de trabajo congelados y controles de CI. Trae un sistema de ejemplo con tres dominios y un paquete (`COT-014`) recorrido de punta a punta en el historial de git.
+**First time here?** Start with [the COSA guide](docs/COSA.md) (in Spanish): it explains the idea with examples and no jargon.
 
-## Empezar
+The `cosa` tool is one more domain in the repository and is built with its own workflow: a frozen package, an implementer agent launched with [fx](https://fx.sh) and an independent verification. See [Self-construction](#self-construction).
+
+It implements the minimum conformance defined in section 10 of [`cosa/SPEC.md`](cosa/SPEC.md): root index, versioned manifests and contracts, dependency validation, a budget profile, frozen work packages and CI controls. It ships with an example system made up of three domains, and one package (`COT-014`) carried from start to finish in the git history.
+
+## Getting started
 
 ```sh
 bun install
-bun run dev                                              # la página que explica COSA, en el primer puerto libre
-bun run cosa tree                                        # el mapa
-bun run cosa context pedidos.cotizacion.calcular_total   # qué leer para tocar una capacidad
-bun run cosa validate                                    # estructura conforme
-bun test                                                 # oráculos, pruebas de trabajo y pruebas de la herramienta
+bun run dev                                              # the page that explains COSA, on the first free port
+bun run cosa tree                                        # the map
+bun run cosa context pedidos.cotizacion.calcular_total   # what to read before touching a capability
+bun run cosa validate                                    # the structure conforms
+bun test                                                 # oracles, working tests and the tool's own tests
 ```
 
-Los agentes entran por [`AGENTS.md`](AGENTS.md). `CLAUDE.md` lo importa.
+Agents start from [`AGENTS.md`](AGENTS.md). `CLAUDE.md` imports it.
 
-## Estructura
+## Structure
 
 ```text
-AGENTS.md                 Protocolo de descubrimiento y reglas para agentes
-CLAUDE.md                 Particularidades de Claude Code (el rol está en cosa/roles/principal.md)
-.claude/                  Hook que aplica esos límites antes de cada edición y commit
+AGENTS.md                 Discovery protocol and rules for agents
+CLAUDE.md                 Claude Code specifics (the role is in cosa/roles/principal.md)
+.claude/                  Hook that enforces those limits before every edit and commit
 cosa/
-  SPEC.md                 Especificación COSA v0.1
-  index.yaml              Índice raíz: dominios, responsabilidades, manifiestos
-  checks.yaml             Registro: identificador de comprobación → comando y rutas
-  policy.yaml             Rutas protegidas y rutas permitidas al congelar
-  budgets.yaml            Perfiles de presupuesto versionados
-  exceptions.yaml         Excepciones heredadas con responsable y vencimiento
-  packages/               Paquetes de trabajo congelados + TEMPLATE.yaml
-  roles/                  Instrucciones de agente principal, planificador, implementador y verificador
-  evidence/               Registros por intento de los paquetes integrados
-  schemas/                Esquemas JSON de índice, manifiesto, paquete y evidencia
-manifests/                Un manifiesto por dominio
-contracts/                Contratos públicos de las capacidades
-src/                      Implementación, según las convenciones del lenguaje
-tests/acceptance/         Oráculos protegidos
-tests/unit/               Pruebas de trabajo editables
-apps/web/                 Página que explica COSA (se levanta con `bun run dev`)
-turbo.json                Tareas del monorepo, con la interfaz de terminal de Turborepo
-tools/cosa/               Herramienta cosa (dominio `herramienta`): validar, descubrir, ejecutar y verificar
-.cosa/runs/               Evidencia por intento (fuera del control de versiones)
-docs/COSA.md              Guía para personas: qué es COSA y cómo funciona, con ejemplos
-docs/DECISIONES.md        Qué resolvió la semilla donde la especificación deja libertad
-docs/FASE-2.md            Objetivo, protocolo, registro de paquetes y pendientes de la fase actual
+  SPEC.md                 COSA v0.1 specification
+  index.yaml              Root index: domains, responsibilities, manifests
+  checks.yaml             Registry: check identifier → command and paths
+  policy.yaml             Protected paths and paths allowed when freezing
+  budgets.yaml            Versioned budget profiles
+  exceptions.yaml         Inherited exceptions with an owner and an expiry date
+  packages/               Frozen work packages + TEMPLATE.yaml
+  roles/                  Instructions for the principal agent, planner, implementer and verifier
+  evidence/               Per-attempt records of integrated packages
+  schemas/                JSON schemas for the index, manifest, package and evidence
+manifests/                One manifest per domain
+contracts/                Public contracts of the capabilities
+src/                      Implementation, following the language's conventions
+tests/acceptance/         Protected oracles
+tests/unit/               Editable working tests
+apps/web/                 Page that explains COSA (served with `bun run dev`)
+turbo.json                Monorepo tasks, with Turborepo's terminal UI
+tools/cosa/               The cosa tool (`herramienta` domain): validate, discover, run and verify
+.cosa/runs/               Per-attempt evidence (not under version control)
+docs/COSA.md              Guide for people: what COSA is and how it works, with examples
+docs/DECISIONES.md        What the seed decided where the specification leaves room
+docs/FASE-2.md            Goal, protocol, package log and pending work for the current phase
 ```
 
-## El flujo, con el ejemplo
+## The workflow, through the example
 
-**definir → descubrir y planificar → congelar paquete → implementar → verificar → integrar**
+**define → discover and plan → freeze package → implement → verify → integrate**
 
-El paquete `COT-014` ("aplicar un descuento válido antes de devolver el total") quedó registrado en tres commits etiquetados:
+The `COT-014` package ("apply a valid discount before returning the total") is recorded in three tagged commits:
 
-| Etiqueta | Qué contiene |
+| Tag | What it contains |
 |---|---|
-| `cot-014-base` | La semilla con `calcular_total` todavía sin descuento |
-| `cot-014-paquete` | Congelamiento: el paquete, el contrato aprobado y los casos nuevos del oráculo, nada más |
-| `cot-014-candidato` | Parche del implementador dentro de `write_allowlist` |
+| `cot-014-base` | The seed, with `calcular_total` still lacking the discount |
+| `cot-014-paquete` | The freeze: the package, the approved contract and the new oracle cases, nothing else |
+| `cot-014-candidato` | The implementer's patch, within `write_allowlist` |
 
 ```sh
 git log --oneline
-git diff cot-014-paquete cot-014-candidato --stat         # el parche: tres rutas
-bun run cosa scope COT-014 --head cot-014-candidato       # control Alcance
-git checkout -q cot-014-paquete                           # sobre el congelamiento...
-bun test tests/acceptance/pedidos/cotizacion              # ...el oráculo falla por la razón esperada
-git checkout -q main                                      # volver
+git diff cot-014-paquete cot-014-candidato --stat         # the patch: three paths
+bun run cosa scope COT-014 --head cot-014-candidato       # Scope control
+git checkout -q cot-014-paquete                           # on the freeze...
+bun test tests/acceptance/pedidos/cotizacion              # ...the oracle fails for the expected reason
+git checkout -q main                                      # go back
 ```
 
 ## Monorepo
 
-El repositorio es un monorepo de Bun con [Turborepo](https://turborepo.com). Cada carpeta de `apps/` es una aplicación con su propio `package.json`.
+The repository is a Bun monorepo with [Turborepo](https://turborepo.com). Each folder in `apps/` is an application with its own `package.json`.
 
 ```sh
-bun run dev      # corre la tarea dev de todas las aplicaciones, con la interfaz de terminal de Turborepo
+bun run dev      # runs the dev task of every application, with Turborepo's terminal UI
 ```
 
-- **`apps/web`** sirve la página de `apps/web/public/` en el puerto 3000 o, si está ocupado, en el siguiente libre. La dirección aparece en el panel de la tarea. Para fijar otro punto de partida: `PORT=4000 bun run dev`.
-- **Para agregar una aplicación:** crear `apps/<nombre>/package.json` con un script `dev` y correr `bun install`. Turborepo la toma sola.
-- **En la interfaz:** flechas para cambiar de tarea, `Enter` para interactuar con ella y `Ctrl+C` para salir.
+- **`apps/web`** serves the page in `apps/web/public/` on port 3000 or, if that is taken, on the next free one. The address appears in the task's panel. To start from a different port: `PORT=4000 bun run dev`.
+- **To add an application:** create `apps/<name>/package.json` with a `dev` script and run `bun install`. Turborepo picks it up automatically.
+- **In the UI:** arrow keys to switch tasks, `Enter` to interact with one and `Ctrl+C` to quit.
 
-`apps/` está declarado fuera del perímetro de COSA en `cosa/index.yaml`: no se le exigen manifiestos ni contratos. La herramienta sigue en `tools/cosa/` y se usa igual que antes con `bun run cosa`.
+`apps/` is declared outside the COSA perimeter in `cosa/index.yaml`: it is not required to have manifests or contracts. The tool still lives in `tools/cosa/` and is used as before, with `bun run cosa`.
 
-## Autoconstrucción
+## Self-construction
 
-`cosa run` y `cosa verify` cierran el flujo con agentes. El runtime es [fx](https://fx.sh) (`fx ask --json`), detrás de la interfaz `Runner` de `tools/cosa/runner.ts`.
+`cosa run` and `cosa verify` close the loop with agents. The runtime is [fx](https://fx.sh) (`fx ask --json`), behind the `Runner` interface in `tools/cosa/runner.ts`.
 
 ```sh
-curl -fsSL https://fx.sh/setup.sh | bash && fx login   # una vez
-git checkout cosa/COSA-001                              # rama con un paquete congelado
-bun run cosa run COSA-001 --model <id>                  # implementar → controlar → reparar o escalar
-bun run cosa verify COSA-001 --model <id>               # checkout limpio + dictamen independiente
+curl -fsSL https://fx.sh/setup.sh | bash && fx login   # once
+git checkout cosa/COSA-001                              # branch with a frozen package
+bun run cosa run COSA-001 --model <id>                  # implement → check → repair or escalate
+bun run cosa verify COSA-001 --model <id>               # clean checkout + independent verdict
 ```
 
-| Paso | Qué hace | Termina en |
+| Step | What it does | Ends in |
 |---|---|---|
-| `cosa run` | Lanza una sesión nueva del implementador por intento, registra su parche como una revisión, corre los `ci_checks` del paquete y, si alguno falla, le devuelve el control fallido con su salida | `verificar` (0), `bloqueado` (1) o `escalar` (2) |
-| `cosa verify` | Crea un checkout limpio del candidato y otro de la revisión de congelamiento, corre los controles con la herramienta del congelamiento y pide un dictamen a un agente en otra sesión | `favorable` (0), `desfavorable` (1) o `pendiente` (2) |
+| `cosa run` | Starts a new implementer session for each attempt, records its patch as a revision, runs the package's `ci_checks` and, if any fails, hands the failed control back along with its output | `verificar` (verify, 0), `bloqueado` (blocked, 1) or `escalar` (escalate, 2) |
+| `cosa verify` | Creates a clean checkout of the candidate and another of the freeze revision, runs the controls with the tool from the freeze and asks an agent in a separate session for a verdict | `favorable` (favorable, 0), `desfavorable` (unfavorable, 1) or `pendiente` (pending, 2) |
 
-Tres reglas sostienen que la herramienta pueda cambiarse a sí misma:
+Three rules make it possible for the tool to change itself:
 
-1. **La herramienta es un dominio.** `manifests/herramienta.yaml` declara sus capacidades, con contrato en `contracts/herramienta/` y oráculo en `tests/acceptance/herramienta/`.
-2. **El candidato no se evalúa con su propia herramienta.** `cosa verify` toma los controles y el registro de comprobaciones de la revisión de congelamiento. Un parche que anule `cosa scope` igual se mide con el `cosa scope` anterior.
-3. **El presupuesto es del paquete.** Intentos y tiempo se leen de la evidencia en `.cosa/runs/`, así que relanzar `cosa run` no los reinicia.
+1. **The tool is a domain.** `manifests/herramienta.yaml` declares its capabilities, with contracts in `contracts/herramienta/` and oracles in `tests/acceptance/herramienta/`.
+2. **The candidate is not evaluated with its own tool.** `cosa verify` takes the controls and the check registry from the freeze revision. A patch that disables `cosa scope` is still measured with the previous `cosa scope`.
+3. **The budget belongs to the package.** Attempts and time are read from the evidence in `.cosa/runs/`, so relaunching `cosa run` does not reset them.
 
-La rama `cosa/COSA-001` trae el primer paquete pensado para que lo construya un agente: el comando `cosa impact`.
+The `cosa/COSA-001` branch holds the first package designed to be built by an agent: the `cosa impact` command.
 
-## Controles de la sección 7
+## Section 7 controls
 
-| Control | En esta semilla |
+| Control | In this seed |
 |---|---|
-| Alcance | `cosa scope`: rutas del parche dentro de `write_allowlist`, rutas protegidas intactas, paquete congelado en el primer commit después de la base |
-| Estructura | `cosa validate`: esquemas, referencias, cruces declarados, puntos de entrada públicos, grafo acíclico entre hermanos, excepciones vigentes, paquetes |
-| Construcción | `bunx tsc --noEmit` |
-| Contrato | `tests/acceptance/`, resuelto por `cosa/checks.yaml` |
-| Regresión | `bun test` |
-| Seguridad | `cosa secrets`: patrones básicos de secretos. Mínimo, a reemplazar |
-| Evidencia | `cosa run` y `cosa verify` escriben un registro por intento en `.cosa/runs/<paquete>/` |
+| Scope (*Alcance*) | `cosa scope`: patch paths within `write_allowlist`, protected paths untouched, package frozen in the first commit after the base |
+| Structure (*Estructura*) | `cosa validate`: schemas, references, declared crossings, public entry points, acyclic graph between siblings, unexpired exceptions, packages |
+| Build (*Construcción*) | `bunx tsc --noEmit` |
+| Contract (*Contrato*) | `tests/acceptance/`, resolved through `cosa/checks.yaml` |
+| Regression (*Regresión*) | `bun test` |
+| Security (*Seguridad*) | `cosa secrets`: basic secret patterns. A minimum, meant to be replaced |
+| Evidence (*Evidencia*) | `cosa run` and `cosa verify` write one record per attempt to `.cosa/runs/<package>/` |
 
-## Usarla para un sistema propio
+## Using it for your own system
 
-1. Borrar los dominios de ejemplo (`pedidos` y `promociones`): sus carpetas en `src/`, `contracts/`, `tests/acceptance/` y `tests/unit/`, sus manifiestos, sus entradas en `cosa/index.yaml` y `cosa/checks.yaml`, y `cosa/packages/COT-014.yaml`. Conservar el dominio `herramienta`. El oráculo `tests/acceptance/herramienta/discover.test.ts` usa esos dominios como datos: adaptarlo a los propios.
-2. Escribir `cosa/index.yaml` con los dominios reales y un manifiesto por dominio.
-3. Ajustar `cosa/budgets.yaml` al modelo elegido y subir la versión del perfil.
-4. Si el código no es TypeScript o JavaScript, adaptar la detección de imports en `tools/cosa/validate.ts`. El resto de la herramienta no depende del lenguaje.
-5. Si no usás git, implementar la interfaz `Vcs` de `tools/cosa/vcs.ts` para tu sistema de control de versiones. Es el único lugar donde la herramienta habla con git.
-6. Proteger en el hosting las rutas de `cosa/policy.yaml` (ramas protegidas, CODEOWNERS): la herramienta comprueba qué cambió, no quién lo cambió.
-7. Para adoptar COSA en una parte de un repositorio existente, declarar el resto en `perimeter.outside` del índice y registrar las infracciones heredadas en `cosa/exceptions.yaml`.
+1. Delete the example domains (`pedidos` and `promociones`): their folders in `src/`, `contracts/`, `tests/acceptance/` and `tests/unit/`, their manifests, their entries in `cosa/index.yaml` and `cosa/checks.yaml`, and `cosa/packages/COT-014.yaml`. Keep the `herramienta` domain. The `tests/acceptance/herramienta/discover.test.ts` oracle uses those domains as data: adapt it to your own.
+2. Write `cosa/index.yaml` with the real domains, and one manifest per domain.
+3. Adjust `cosa/budgets.yaml` to the model you chose and bump the profile version.
+4. If the code is not TypeScript or JavaScript, adapt the import detection in `tools/cosa/validate.ts`. The rest of the tool is language-independent.
+5. If you don't use git, implement the `Vcs` interface in `tools/cosa/vcs.ts` for your version control system. It is the only place where the tool talks to git.
+6. Protect the paths in `cosa/policy.yaml` on your hosting platform (protected branches, CODEOWNERS): the tool checks what changed, not who changed it.
+7. To adopt COSA in part of an existing repository, declare the rest in the index's `perimeter.outside` and record inherited violations in `cosa/exceptions.yaml`.
 
-## Qué no trae
+## What it doesn't include
 
-- Límite de costo. `cosa run` hace cumplir intentos y tiempo, pero fx no informa costo, así que `usd_max` queda declarado sin controlar. Los tokens se registran cuando el runtime los informa.
-- Planificador automático. Los paquetes los prepara y congela una persona o un agente principal; `cosa run` empieza desde un paquete ya congelado.
-- Conteo del contexto por llamada. `cosa context` estima el paquete antes de lanzarlo; lo que el agente abre durante la sesión no se mide.
-- El arnés del piloto comparativo de la sección 9. Esta semilla es la base B de ese diseño; no aporta resultados empíricos.
-- Verificación de cruces no estáticos (eventos, datos compartidos, configuración, carga dinámica). Se pueden declarar en el manifiesto, pero la herramienta solo observa imports relativos.
+- A cost limit. `cosa run` enforces attempts and time, but fx does not report cost, so `usd_max` is declared but not enforced. Tokens are recorded when the runtime reports them.
+- An automatic planner. Packages are prepared and frozen by a person or a principal agent; `cosa run` starts from a package that is already frozen.
+- Per-call context counting. `cosa context` estimates the package before launching it; what the agent opens during the session is not measured.
+- The harness for the comparative pilot in section 9. This seed is base B of that design; it provides no empirical results.
+- Verification of non-static crossings (events, shared data, configuration, dynamic loading). They can be declared in the manifest, but the tool only observes relative imports.
 
-## Recomendaciones para el crecimiento
+## Recommendations for growth
 
-Para este repositorio en particular:
+For this repository in particular:
 
-1. **Sacar la herramienta a un paquete instalable.** Mientras viva en `tools/cosa/`, cada proyecto que copie la semilla se queda con una copia que no se actualiza.
-2. **Convertir el ejemplo en plantilla.** Marcar el repositorio como *template* en GitHub y dejar los dominios `pedidos` y `promociones` en una carpeta de ejemplo que se borre con un comando.
-3. **Versionar con etiquetas.** `v0.1.0` para el estado actual; así un paquete o un artículo puede citar una versión fija.
-4. **Mover la herramienta a `packages/cosa`** ahora que el repositorio es un monorepo. Es el paso previo a publicarla como paquete instalable.
-5. **Agregar `CONTRIBUTING.md`** de una página: cómo proponer un cambio a la herramienta (con un paquete) y cómo proponer uno a la especificación (en `docs/DECISIONES.md`).
+1. **Extract the tool into an installable package.** As long as it lives in `tools/cosa/`, every project that copies the seed ends up with a copy that never gets updated.
+2. **Turn the example into a template.** Mark the repository as a *template* on GitHub and leave the `pedidos` and `promociones` domains in an example folder that can be deleted with one command.
+3. **Version with tags.** `v0.1.0` for the current state, so that a package or an article can cite a fixed version.
+4. **Move the tool to `packages/cosa`** now that the repository is a monorepo. It is the step before publishing it as an installable package.
+5. **Add a one-page `CONTRIBUTING.md`:** how to propose a change to the tool (with a package) and how to propose one to the specification (in `docs/DECISIONES.md`).
 
-Las recomendaciones sobre el proyecto en general están en [la guía](docs/COSA.md#recomendaciones-para-el-crecimiento).
+Recommendations about the project in general are in [the guide](docs/COSA.md#recomendaciones-para-el-crecimiento) (in Spanish).
 
-## Licencia
+## License
 
-- **Código, esquemas, configuración y pruebas:** [MIT](LICENSE).
-- **Especificación y documentación** (`cosa/SPEC.md`, `README.md`, `AGENTS.md`, `docs/`, `cosa/roles/`, `contracts/`): [CC BY 4.0](LICENSE-docs). Se puede compartir y adaptar con atribución a Eduardo Leiva.
+- **Code, schemas, configuration and tests:** [MIT](LICENSE).
+- **Specification and documentation** (`cosa/SPEC.md`, `README.md`, `AGENTS.md`, `docs/`, `cosa/roles/`, `contracts/`): [CC BY 4.0](LICENSE-docs). It may be shared and adapted with attribution to Eduardo Leiva.
