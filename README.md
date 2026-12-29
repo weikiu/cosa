@@ -1,5 +1,7 @@
 # Semilla COSA v0.1
 
+**Español** · [English](docs/README.en.md)
+
 Repositorio de partida para desarrollar software con una arquitectura orientada al contexto: un agente encuentra, entiende y modifica una capacidad leyendo un subconjunto acotado del código, y CI comprueba que el mapa del sistema sigue siendo verdadero.
 
 **¿Primera vez acá?** Empezá por [la guía de COSA](docs/COSA.md): explica la idea con ejemplos, sin jerga.
