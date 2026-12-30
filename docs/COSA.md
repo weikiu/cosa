@@ -1,5 +1,7 @@
 # COSA
 
+[English](COSA.en.md) · **Español**
+
 - [Introducción](#introducción)
 - [¿Por qué COSA?](#por-qué-cosa)
 - [Los cinco conceptos](#los-cinco-conceptos)
@@ -192,11 +194,14 @@ El mismo modelo puede cumplir varios roles en sesiones distintas. Lo que COSA no
 | `cosa find <términos>` | Buscar capacidades reutilizables antes de crear una |
 | `cosa context <id>` | Saber qué leer, en qué orden, y cuánto pesa frente al presupuesto |
 | `cosa impact <capacidad>` | Saber quién se ve afectado si cambia un contrato |
+| `cosa new <id>` | Armar el borrador de un paquete, su oráculo y su comprobación |
+| `cosa freeze <id>` | Congelar un paquete listo |
 | `cosa validate` | Comprobar esquemas, referencias, cruces entre dominios y ciclos |
 | `cosa scope <paquete>` | Comprobar que el parche no se salió de las rutas permitidas |
 | `cosa secrets` | Detectar secretos evidentes |
 | `cosa run <paquete>` | Lanzar al implementador y reparar o escalar según el presupuesto |
 | `cosa verify <paquete>` | Verificar un candidato y emitir un dictamen |
+| `cosa evidence <id>` | Copiar la evidencia de un paquete al repositorio |
 
 > [!NOTE]
 > `cosa impact` no lo escribió una persona. Fue el primer paquete implementado por un agente dentro del propio flujo de COSA.
@@ -259,7 +264,7 @@ Un paquete exitoso no demuestra ninguna. Para eso la especificación define un p
 
 - **No reemplaza el criterio de quien planifica.** Un paquete mal pensado produce un parche correcto para el problema equivocado.
 - **No verifica cruces que no sean imports.** Eventos, datos compartidos y configuración se declaran, pero no se comprueban.
-- **No controla el costo.** Intentos y tiempo sí; el dinero queda declarado porque el runtime actual no lo informa.
+- **No controla el costo.** Intentos y tiempo sí; el límite de dinero queda declarado, sin controlar.
 - **No planifica sola.** Preparar un paquete sigue siendo trabajo manual.
 - **No restringe al agente mientras trabaja.** El alcance se comprueba después, sobre el parche.
 - **No funciona tal cual fuera de TypeScript y JavaScript.** El análisis de imports es lo único atado al lenguaje.
@@ -299,7 +304,7 @@ En orden de impacto sobre que otra persona pueda usar COSA:
 2. **Un camino de adopción en una tarde.** Un comando que, sobre un repositorio existente, proponga dominios y genere manifiestos en borrador. Sin esto la primera impresión es una lista de archivos por escribir.
 3. **Un caso real documentado.** Un proyecto propio, chico, con números: cuántos paquetes, cuántos pasaron sin ayuda, cuánto costó. Vale más que cualquier explicación.
 4. **Correr una versión reducida del piloto.** Aunque sean cuatro tareas en vez de doce, para tener el primer dato sobre las hipótesis.
-5. **Versión en inglés** de este documento y del README, recién cuando haya un caso real que mostrar.
+5. **Versión en inglés** de este documento y del README. Hecha, antes del caso real que iba a esperar.
 6. **Un lugar para debatir.** Activar Discussions en el repositorio o publicar esta guía como página, con las preguntas abiertas como temas.
 7. **Decidir el nombre** según la tabla de arriba, y renombrar el repositorio si corresponde antes de que tenga enlaces entrantes.
 

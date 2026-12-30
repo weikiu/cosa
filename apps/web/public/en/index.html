@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COSA explained</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Plan: papel frío y tinta; un solo gesto fuerte arriba (el repositorio como campo de archivos
+   donde se encienden los 7 que lee el agente). Azul = lo que se lee, ámbar = lo que se edita. */
+:root{--paper:#f5f7f4;--card:#fff;--ink:#141d2b;--muted:#566173;--line:#d3d9d2;--read:#2346d3;--write:#b85c00;--ok:#16794f;--bad:#bf3328;--soft:#e9ede7;
+  --display:"Bricolage Grotesque","Trebuchet MS",sans-serif;--body:"Atkinson Hyperlegible","Verdana",sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--paper:#0e131a;--card:#161d27;--ink:#e9edf1;--muted:#9aa6b6;--line:#2b3644;--read:#86a2ff;--write:#f0a85a;--ok:#5fd0a0;--bad:#ff8a7d;--soft:#1b2430}}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#0e131a;--card:#161d27;--ink:#e9edf1;--muted:#9aa6b6;--line:#2b3644;--read:#86a2ff;--write:#f0a85a;--ok:#5fd0a0;--bad:#ff8a7d;--soft:#1b2430}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 18px/1.6 var(--body)}
+main{max-width:1040px;margin:0 auto;padding:0 20px 80px}
+section{padding:56px 0 40px;border-top:1px solid var(--line)}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.08;margin:0}
+h2{font-size:clamp(28px,4.4vw,40px);font-weight:700;letter-spacing:-.01em}
+h3{font-size:20px;font-weight:700}
+p,li{max-width:66ch}
+code,pre,.mono{font-family:var(--mono);font-size:.82em}
+a{color:var(--read)}
+button{font:700 15px var(--body);color:var(--ink);background:var(--card);border:1.5px solid var(--ink);border-radius:999px;padding:8px 16px;cursor:pointer}
+button:hover{background:var(--soft)}
+button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+:focus-visible{outline:3px solid var(--read);outline-offset:2px}
+.lead{font-size:20px;color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--display);font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.langs{padding-top:18px;font-size:15px;text-align:right}
+.hero{padding:44px 0 36px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:36px;align-items:center}
+.hero h1{font-size:clamp(46px,8vw,92px);font-weight:800;letter-spacing:-.03em}
+.hero .sub{font:600 15px var(--mono);color:var(--muted);margin:10px 0 18px}
+.field{display:grid;grid-template-columns:repeat(17,1fr);gap:5px}
+.field i{aspect-ratio:1;border-radius:3px;background:var(--line);transition:background .35s,transform .35s,box-shadow .35s}
+.field i.r{background:var(--read);transform:scale(1.12)}
+.field i.w{background:var(--write);transform:scale(1.12)}
+.field i.o{background:var(--card);box-shadow:inset 0 0 0 2.5px var(--ink);transform:scale(1.12)}
+.field i.x{background:var(--muted)}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.fig figcaption,.cap{font-size:15px;color:var(--muted);margin-top:12px}
+figure{margin:0}
+.count{font:800 clamp(30px,5vw,44px)/1 var(--display);font-variant-numeric:tabular-nums}
+.key{display:flex;flex-wrap:wrap;gap:14px;font-size:14px;color:var(--muted);margin-top:10px}
+.key b{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@media (max-width:760px){.hero{grid-template-columns:1fr}}
+</style>
+<nav class="langs" aria-label="Language"><b lang="en" aria-current="page">English</b> · <a href="../" lang="es" hreflang="es">Español</a></nav>
+<header class="hero">
+  <div>
+    <h1>COSA</h1>
+    <p class="sub">Context-Oriented Software Architecture · Experimental specification</p>
+    <p class="lead">A way of organizing a repository so that an AI agent can change one part of the system by reading only that part.</p>
+    <div class="row" role="group" aria-label="Compare how an agent works">
+      <button id="modeCosa" aria-pressed="true">With COSA</button>
+      <button id="modeFree" aria-pressed="false">Without a map</button>
+    </div>
+  </div>
+  <figure class="fig">
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div><span class="count" id="heroCount">7</span> <span class="mono">of 85 files</span></div>
+      <div class="mono num" id="heroTokens">2,303 tokens</div>
+    </div>
+    <div class="field" id="field" style="margin-top:14px" role="img" aria-label="The 85 files in this repository. With COSA the agent opens 7."></div>
+    <div class="key"><span><b style="background:var(--read)"></b>reads</span><span><b style="background:var(--write)"></b>may edit</span><span><b style="box-shadow:inset 0 0 0 2px var(--ink)"></b>protected test</span><span><b style="background:var(--muted)"></b>opens while searching</span></div>
+    <figcaption id="heroCap">Each square is a real file in the COSA repository. To apply a discount to a quote total, package <code>COT-014</code> gives the agent these 7.</figcaption>
+  </figure>
+</header>
+
+<style>
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:22px}
+.three div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.three .q{font:700 19px/1.25 var(--display);margin-bottom:8px}
+.three .a{color:var(--muted);font-size:16px}
+.three .a b{color:var(--ink)}
+</style>
+<section>
+  <h2>Three questions the repository has to be able to answer</h2>
+  <p>An agent works better, and costs less, with a small amount of very precise context. COSA makes the repository answer the essentials without anyone reading all the code.</p>
+  <div class="three">
+    <div><p class="q">Where does this behavior live?</p><p class="a">In a <b>tree of domains and capabilities</b>, each with an owner.</p></div>
+    <div><p class="q">What does it promise, and to whom?</p><p class="a">In one <b>contract</b> per public capability: inputs, output, errors and effects.</p></div>
+    <div><p class="q">How do I know my change is right?</p><p class="a">With <b>protected tests</b> that whoever implements cannot modify.</p></div>
+  </div>
+</section>
+
+<style>
+#tree{min-width:820px;width:100%;height:auto;display:block}
+#tree text{font:13px var(--body);fill:var(--ink)}
+#tree .n rect{fill:var(--card);stroke:var(--line);stroke-width:1.5;rx:7;transition:fill .25s,stroke .25s}
+#tree .cap{cursor:pointer}
+#tree .cap:hover rect{stroke:var(--ink)}
+#tree .sel rect{fill:var(--ink);stroke:var(--ink)}
+#tree .sel text{fill:var(--paper)}
+#tree .hit rect{stroke:var(--read);stroke-width:2.5}
+#tree .e{fill:none;stroke:var(--line);stroke-width:1.5}
+#tree .dep{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4}
+#tree .dep.on{stroke:var(--read);stroke-dasharray:none;stroke-width:2.5}
+#tree .badge{font:700 11px var(--mono);fill:var(--read)}
+.panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:16px}
+.panel h3{margin-bottom:6px}
+.panel ul{margin:6px 0 0;padding-left:20px;font-size:16px}
+.cmd{display:block;background:var(--soft);border-radius:8px;padding:10px 12px;margin-top:10px;overflow-x:auto;white-space:nowrap}
+</style>
+<section>
+  <h2>The tree, and who depends on whom</h2>
+  <p>Everything is organized as system, domain, subdomain and capability. Dashed lines are declared dependencies between capabilities. Pick a capability to see who is affected by a change to its contract. Names are in Spanish, as in the repository.</p>
+  <figure class="fig" style="margin-top:20px">
+    <div class="scroll"><svg id="tree" viewBox="0 0 900 554" role="img" aria-label="Tree of the repository's domains and capabilities, with the dependencies between capabilities"></svg></div>
+    <div class="panel">
+      <div><h3 id="capName"></h3><p id="capSum" style="margin:0;font-size:16px;color:var(--muted)"></p><code class="cmd" id="capCmd"></code></div>
+      <div><h3>If its contract changes</h3><ul id="capImpact"></ul></div>
+    </div>
+    <figcaption>This is what <code>cosa impact</code> answers. Dependencies are not inferred: each domain declares them in its manifest and the tool compares them with the code's actual imports.</figcaption>
+  </figure>
+</section>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:20px 0 14px}
+.steps button{border-radius:12px;text-align:left;padding:12px;line-height:1.25;font-weight:400}
+.steps button b{display:block;font:700 15px var(--display)}
+.steps button span{font-size:13px;color:var(--muted)}
+.steps button[aria-pressed="true"] span{color:var(--paper)}
+.files{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.files li{display:flex;justify-content:space-between;gap:12px;max-width:none;padding:8px 12px;border-radius:8px;background:var(--soft);font-size:14px;opacity:.38;transition:opacity .3s}
+.files{grid-template-columns:minmax(0,1fr)}
+.files li span:first-child{min-width:0;overflow-wrap:anywhere}
+.files li.on{opacity:1}
+.files li.now{outline:2px solid var(--read)}
+.bars{display:grid;gap:12px;margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:15px}
+.bar .t{height:22px;border-radius:5px;background:var(--soft);position:relative;overflow:hidden}
+.bar .t i{position:absolute;inset:0 auto 0 0;border-radius:5px;transition:width .5s}
+@media (max-width:640px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section>
+  <h2>Read in order, and stop in time</h2>
+  <p>The agent does not explore. It follows four steps and opens the implementation only at the end, once it knows what the capability promises and how it is verified.</p>
+  <div class="steps" id="steps" role="group" aria-label="Discovery steps"></div>
+  <div class="panel" style="margin-top:0">
+    <figure class="fig"><ul class="files mono" id="files"></ul><figcaption>Files needed to understand <code>pedidos.cotizacion.calcular_total</code>, according to <code>cosa context</code>.</figcaption></figure>
+    <figure class="fig">
+      <div class="bars">
+        <div class="bar"><span>Read up to this step · <b class="num" id="readNow"></b> tokens</span><div class="t"><i id="barNow" style="background:var(--read)"></i></div></div>
+        <div class="bar"><span>Per-call limit of the <code>economico</code> profile · <b class="num">12,000</b></span><div class="t"><i style="width:16.7%;background:var(--muted)"></i></div></div>
+        <div class="bar"><span>The whole repository · <b class="num">71,866</b></span><div class="t"><i style="width:100%;background:var(--line)"></i></div></div>
+      </div>
+      <figcaption>All three bars use the same scale. Tokens are an estimate (characters ÷ 4), not a model's count.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<style>
+.chips{margin:18px 0 12px}
+pre.yaml{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 0;overflow-x:auto;line-height:1.55;font-size:14px}
+pre.yaml span{display:block;padding:0 18px;border-left:4px solid transparent;transition:background .25s,opacity .25s}
+pre.yaml.f span{opacity:.4}
+pre.yaml.f span.on{opacity:1;background:var(--soft);border-left-color:var(--read)}
+pre.yaml.f span.on[data-g="write"]{border-left-color:var(--write)}
+#pkgNote{min-height:3.2em;margin:12px 0 0}
+</style>
+<section>
+  <h2>The package: a task ready for an agent</h2>
+  <p>A package is self-contained to start and bounded to finish. Once frozen in a commit, neither the package nor the acceptance tests change: the agent works against a fixed target. This one is shown translated; the original is in Spanish.</p>
+  <div class="row chips" id="chips" role="group" aria-label="Parts of the package"></div>
+<pre class="yaml f" id="yaml"><span>id: COT-014</span><span>goal: Apply a valid discount before returning the total</span><span>capability: pedidos.cotizacion.calcular_total</span><span data-g="read">read_first:</span><span data-g="read">  - manifests/pedidos-cotizacion.yaml</span><span data-g="read">  - contracts/pedidos/calcular_total.md</span><span data-g="read">  - contracts/promociones/calcular_descuento.md</span><span data-g="write">write_allowlist:</span><span data-g="write">  - src/pedidos/cotizacion/total.ts</span><span data-g="write">  - tests/unit/pedidos/cotizacion/total.test.ts</span><span data-g="write">  - manifests/pedidos-cotizacion.yaml</span><span data-g="reuse">reuse:</span><span data-g="reuse">  decision: reuse</span><span data-g="reuse">  candidates:</span><span data-g="reuse">    - capability: promociones.calcular_descuento</span><span data-g="reuse">      verdict: use</span><span data-g="accept">acceptance:</span><span data-g="accept">  cases:</span><span data-g="accept">    - {subtotal: 1000, discount: 250, returns: 750}</span><span data-g="accept">    - {subtotal: 1000, discount: 1001, error: DESCUENTO_INVALIDO}</span><span data-g="stop">budgets: economico@1</span><span data-g="stop">stop_if: [contradictory contract, additional path, limit exhausted]</span></pre>
+  <p id="pkgNote" class="lead" style="font-size:17px"></p>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:22px 0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.tile b{display:block;font:800 30px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.tile span{font-size:14px;color:var(--muted)}
+.stages{list-style:none;display:flex;gap:6px;margin:0 0 14px;padding:0;overflow-x:auto}
+.stages li{flex:1 0 118px;max-width:none;padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14px;line-height:1.3;border:2px solid transparent;transition:border-color .3s,opacity .3s}
+.stages li b{display:block;font-family:var(--display);font-size:15px}
+.stages li.wait{opacity:.35}
+.stages li.now{border-color:var(--read)}
+#matrix td.c{font-weight:700;transition:opacity .3s}
+#matrix td.c.wait{opacity:0}
+.y{color:var(--ok)}.n{color:var(--bad)}
+</style>
+<section>
+  <h2>The workflow, through a real run</h2>
+  <p>On December 4, 2026, an inexpensive model (GPT-6 Luna, launched with <a href="https://fx.sh">fx</a>) implemented package <code>COSA-001</code>: the <code>cosa impact</code> command. Nobody wrote that code by hand. This is what happened.</p>
+  <div class="tiles">
+    <div class="tile"><b>2 of 3</b><span>attempts in the budget</span></div>
+    <div class="tile"><b>1.75 of 30</b><span>minutes in the budget</span></div>
+    <div class="tile"><b>5 of 5</b><span>controls passed at the end</span></div>
+    <div class="tile"><b>3 of 4</b><span>allowed paths, edited</span></div>
+  </div>
+  <div class="row" style="margin-bottom:14px"><button id="play">Replay the run</button><span class="cap" id="playNote" style="margin:0"></span></div>
+  <ol class="stages" id="stages"></ol>
+  <div class="fig scroll"><table id="matrix"><thead><tr><th>Control</th><th>Attempt 1</th><th>Attempt 2</th><th>Verification</th></tr></thead><tbody></tbody></table></div>
+  <p class="cap">GitHub's continuous integration passed the same commit in 13 seconds. Then a person merged it.</p>
+</section>
+
+<style>
+#pkgs{display:grid;gap:4px;margin-top:16px}
+.pk{display:grid;grid-template-columns:86px minmax(0,1fr);gap:12px;align-items:center;padding:3px 6px;border-radius:8px;font-size:14px}
+.pk:hover,.pk:focus-visible{background:var(--soft)}
+.pk .tr{display:flex;align-items:center;gap:8px;border-left:1px solid var(--line);padding-right:84px}
+.pk .tr i{height:18px;min-width:2px;background:var(--read);border-radius:0 4px 4px 0;transition:width .4s;flex:none}
+.pk .tr span{white-space:nowrap;margin-right:-84px}
+#pkDetail{min-height:3.2em;margin:14px 0 0;font-size:16px}
+details{margin-top:14px}summary{cursor:pointer;font-weight:700}
+</style>
+<section>
+  <h2>The 12 packages, in numbers</h2>
+  <p>Every integrated package left its evidence in the repository. Seven took a single revision; <code>COSA-008</code> needed nine.</p>
+  <div class="row" style="margin:18px 0 12px" id="metrics" role="group" aria-label="Chart measure"></div>
+  <figure class="fig">
+    <h3 id="pkTitle"></h3>
+    <div id="pkgs"></div>
+    <p id="pkDetail" aria-live="polite"></p>
+    <details><summary>See the data in a table</summary><div class="scroll"><table id="pkTable"><thead><tr><th>Package</th><th>What</th><th>Model</th><th>Revisions</th><th>Attempts</th><th>Minutes</th><th>Tokens</th></tr></thead><tbody></tbody></table></div></details>
+    <figcaption>Sum of the implementer's records in <code>cosa/evidence/</code>, relaunches included; verification is not counted. Tokens are input tokens accumulated per session. gpt-6-luna implemented COSA-001 to 007; gpt-6.2-sol implemented COSA-008 onwards. The packages are different tasks, so this does not compare models.</figcaption>
+  </figure>
+</section>
+
+<style>
+.trust{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-top:16px}
+.verdict{border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--card)}
+.verdict b{font:800 22px var(--display)}
+#chain{width:100%;min-width:560px;height:auto;display:block}
+#chain text{font:13px var(--body);fill:var(--ink)}
+</style>
+<section>
+  <h2>The one who measures doesn't measure itself</h2>
+  <p>The <code>cosa</code> tool is one more domain in the repository, so an agent can change it. That creates a problem: it could edit the very control that evaluates it. COSA solves this like a compiler that compiles itself: it verifies the patch with the tool from the <em>previous</em> version.</p>
+  <figure class="fig" style="margin-top:20px">
+    <div class="scroll"><svg id="chain" viewBox="0 0 720 150" role="img" aria-label="Three commits in order: base, freeze and candidate. The tool that evaluates the candidate comes from the freeze.">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--read)"/></marker></defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.5"><line x1="110" y1="95" x2="300" y2="95"/><line x1="340" y1="95" x2="530" y2="95"/></g>
+      <g fill="var(--card)" stroke="currentColor" stroke-width="2"><circle cx="90" cy="95" r="18"/><circle cx="320" cy="95" r="18"/><circle cx="550" cy="95" r="18"/></g>
+      <text x="90" y="138" text-anchor="middle">base</text><text x="320" y="138" text-anchor="middle">freeze</text><text x="550" y="138" text-anchor="middle">candidate</text>
+      <text x="205" y="86" text-anchor="middle" style="fill:var(--muted)">package and tests</text><text x="435" y="86" text-anchor="middle" style="fill:var(--muted)">agent's patch</text>
+      <path d="M320 74 C 360 20, 510 20, 548 72" fill="none" stroke="var(--read)" stroke-width="2.5" marker-end="url(#ah)" style="color:var(--read)"/>
+      <text x="434" y="22" text-anchor="middle" style="fill:var(--read);font-weight:700">the controls come from here</text>
+    </svg></div>
+    <div class="row" style="margin-top:10px"><button id="tamper" aria-pressed="false">What if the patch disables its own scope control?</button></div>
+    <div class="trust">
+      <div class="verdict"><span class="cap" style="margin:0">Evaluated with its own tool</span><br><b id="vOwn"></b></div>
+      <div class="verdict"><span class="cap" style="margin:0">Evaluated with the tool from the freeze</span><br><b id="vTrusted"></b></div>
+    </div>
+    <figcaption>There is an automated test with exactly that cheating patch: it goes out of scope and also replaces the control with one that always passes.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Who does what</h2>
+  <p>The same model can play several roles in different sessions. What COSA does not allow is for whoever implements to also decide whether what they did is right.</p>
+  <div class="scroll" style="margin-top:16px"><table>
+    <thead><tr><th>Role</th><th>What it does</th><th>What it doesn't do</th></tr></thead>
+    <tbody>
+      <tr><td><b>Person</b></td><td>Defines what behavior is needed and approves scope changes</td><td>Does not delegate the decision to integrate</td></tr>
+      <tr><td><b>Planner</b></td><td>Walks the tree, decides what to reuse and prepares the package</td><td>Does not implement</td></tr>
+      <tr><td><b>Implementer</b></td><td>Writes the patch within the allowed paths</td><td>Does not touch the package, the acceptance tests or the policies</td></tr>
+      <tr><td><b>Verifier</b></td><td>Reviews the patch in a new session on a clean checkout</td><td>Does not fix: returns evidence</td></tr>
+    </tbody>
+  </table></div>
+  <h3 style="margin-top:36px">The tool, command by command</h3>
+  <div class="scroll" style="margin-top:10px"><table>
+    <thead><tr><th>Command</th><th>What it's for</th></tr></thead>
+    <tbody class="mono-first">
+      <tr><td><code>cosa tree</code></td><td>See the tree of domains and capabilities</td></tr>
+      <tr><td><code>cosa find</code></td><td>Look for reusable capabilities before creating one</td></tr>
+      <tr><td><code>cosa context</code></td><td>Know what to read, in what order, and how much it weighs against the budget</td></tr>
+      <tr><td><code>cosa impact</code></td><td>Know who is affected if a contract changes</td></tr>
+      <tr><td><code>cosa new</code></td><td>Draft a package, its oracle and its check</td></tr>
+      <tr><td><code>cosa freeze</code></td><td>Freeze a package that is ready</td></tr>
+      <tr><td><code>cosa validate</code></td><td>Check schemas, references, crossings between domains and cycles</td></tr>
+      <tr><td><code>cosa scope</code></td><td>Check that the patch stayed within the allowed paths</td></tr>
+      <tr><td><code>cosa secrets</code></td><td>Detect obvious secrets</td></tr>
+      <tr><td><code>cosa run</code></td><td>Launch the implementer, and repair or escalate according to the budget</td></tr>
+      <tr><td><code>cosa verify</code></td><td>Verify a candidate and issue a verdict</td></tr>
+      <tr><td><code>cosa evidence</code></td><td>Copy a package's evidence into the repository</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:20px}
+.two>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.two ul{padding-left:20px;margin:10px 0 0;font-size:16px}
+.two li{margin-bottom:8px}
+.tag{display:inline-block;font:700 12px var(--mono);letter-spacing:.05em;text-transform:uppercase;padding:3px 9px;border-radius:999px;border:1.5px solid currentColor}
+.warn{margin-top:18px;padding:14px 18px;border-left:5px solid var(--write);background:var(--soft);border-radius:0 10px 10px 0;max-width:none}
+</style>
+<section>
+  <h2>What is proven and what is a bet</h2>
+  <div class="two">
+    <div><span class="tag y">Proven in this repository</span>
+      <ul>
+        <li>The tool detects undeclared crossings, access to internal files, cycles and out-of-scope patches. The suite has more than 140 automated tests.</li>
+        <li>A patch that disables its own control is still rejected.</li>
+        <li>The full workflow works with real agents: 12 integrated packages, seven of them implemented by an inexpensive model.</li>
+      </ul></div>
+    <div><span class="tag" style="color:var(--write)">Unmeasured hypotheses</span>
+      <ul>
+        <li><b>H1.</b> COSA reduces the context an inexpensive model needs.</li>
+        <li><b>H2.</b> It makes it possible to complete work with an inexpensive model at a lower cost.</li>
+        <li><b>H3.</b> Discovery improves reuse.</li>
+        <li><b>H4.</b> The context of a local change grows little as the repository grows.</li>
+      </ul></div>
+  </div>
+  <p class="warn"><b>COSA has never been applied to a real project.</b> Everything above happened on an example with three domains and on the tool itself. One successful package does not prove any of the four hypotheses.</p>
+</section>
+
+<style>
+.phases{list-style:none;padding:0;margin:20px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.phases li{max-width:none;border:1.5px solid var(--line);border-radius:12px;padding:16px;background:var(--card)}
+.phases li.cur{border-color:var(--read);box-shadow:inset 0 5px 0 var(--read)}
+.phases b{display:block;font:700 18px var(--display)}
+.phases span{font-size:15px;color:var(--muted)}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
+</style>
+<section>
+  <h2>What it doesn't do yet, and what has to be decided</h2>
+  <div class="two">
+    <div><h3>Today's limits</h3>
+      <ul>
+        <li>It doesn't plan on its own: preparing a package is manual work.</li>
+        <li>It doesn't control cost in money, only attempts and time.</li>
+        <li>It doesn't restrict the agent while it works: it checks the patch afterwards.</li>
+        <li>It doesn't verify crossings that aren't imports, such as events or shared data.</li>
+        <li>Import analysis only understands TypeScript and JavaScript.</li>
+      </ul></div>
+    <div><h3>Open questions</h3>
+      <ul>
+        <li>Who writes the manifests for a project that already exists?</li>
+        <li>Does the cost of maintaining manifests and contracts pay off?</li>
+        <li>How much of the benefit comes from the architecture and how much from writing good packages?</li>
+        <li>Is a verifier agent needed, or are controls and a person enough?</li>
+        <li>Who is it for: one person with several projects, a studio, a large team?</li>
+      </ul></div>
+  </div>
+  <ol class="phases">
+    <li><b>Phase 1 · closed</b><span>Specification 0.1, tool, example with three domains and public repository.</span></li>
+    <li><b>Phase 2 · conditions met</b><span>COSA is built with COSA: the tool is changed through packages that an agent implements and another session verifies.</span></li>
+    <li class="cur"><b>Phase 3 · next</b><span>Apply it to a real project and run a reduced version of the comparative pilot.</span></li>
+  </ol>
+  <footer>
+    <p>Code, specification and decision log at <a href="https://github.com/weikiu/cosa">github.com/weikiu/cosa</a>. Idea and specification by Eduardo Leiva. Code under the MIT license, documentation under CC BY 4.0.</p>
+    <p>The numbers come from the repository and its versioned evidence. The file map, the repository's token counts and the COSA-001 run are from December 4, 2026; the chart of the 12 packages is from December 30, 2026.</p>
+  </footer>
+</section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, attrs = {}, text) => { const n = document.createElement(tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+const svg = (tag, attrs = {}, text) => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const fmt = (n) => n.toLocaleString("en-US");
+
+/* ---- 1. Campo de archivos -------------------------------------------- */
+const FILES = [".claude/hooks/cosa-guard.ts",".claude/settings.json",".github/workflows/cosa.yml",".gitignore","AGENTS.md","CLAUDE.md","LICENSE","LICENSE-docs","README.md","apps/web/package.json","apps/web/public/index.html","apps/web/server.test.ts","apps/web/server.ts","bun.lock","contracts/herramienta/analizar_impacto.md","contracts/herramienta/comprobar_alcance.md","contracts/herramienta/descubrir.md","contracts/herramienta/detectar_secretos.md","contracts/herramienta/ejecutar_paquete.md","contracts/herramienta/validar_estructura.md","contracts/herramienta/verificar_candidato.md","contracts/pedidos/calcular_total.md","contracts/pedidos/confirmar.md","contracts/promociones/calcular_descuento.md","cosa/SPEC.md","cosa/budgets.yaml","cosa/checks.yaml","cosa/evidence/COSA-001/r1-implementador-01.yaml","cosa/evidence/COSA-001/r1-implementador-02.yaml","cosa/evidence/COSA-001/r1-verificador-01.yaml","cosa/evidence/COSA-001/r1-verificador-02.yaml","cosa/evidence/README.md","cosa/exceptions.yaml","cosa/index.yaml","cosa/packages/COSA-001.yaml","cosa/packages/COT-014.yaml","cosa/packages/TEMPLATE.yaml","cosa/policy.yaml","cosa/roles/implementador.md","cosa/roles/planificador.md","cosa/roles/principal.md","cosa/roles/verificador.md","cosa/schemas/evidence.schema.json","cosa/schemas/index.schema.json","cosa/schemas/manifest.schema.json","cosa/schemas/package.schema.json","docs/COSA.md","docs/DECISIONES.md","docs/FASE-2.md","manifests/herramienta.yaml","manifests/pedidos-confirmacion.yaml","manifests/pedidos-cotizacion.yaml","manifests/pedidos.yaml","manifests/promociones.yaml","package.json","src/pedidos/confirmacion/confirmar.ts","src/pedidos/cotizacion/total.ts","src/promociones/calcular_descuento.ts","tests/acceptance/herramienta/discover.test.ts","tests/acceptance/herramienta/fixture.ts","tests/acceptance/herramienta/impact.test.ts","tests/acceptance/herramienta/run.test.ts","tests/acceptance/herramienta/scope.test.ts","tests/acceptance/herramienta/secrets.test.ts","tests/acceptance/herramienta/validate.test.ts","tests/acceptance/herramienta/verify.test.ts","tests/acceptance/pedidos/confirmacion/confirmar.test.ts","tests/acceptance/pedidos/cotizacion/total.test.ts","tests/acceptance/principal/guard.test.ts","tests/acceptance/promociones/calcular_descuento.test.ts","tests/unit/pedidos/cotizacion/total.test.ts","tools/cosa/cli.ts","tools/cosa/controls.ts","tools/cosa/discover.ts","tools/cosa/impact.ts","tools/cosa/model.ts","tools/cosa/run.ts","tools/cosa/runner.ts","tools/cosa/scope.ts","tools/cosa/secrets.ts","tools/cosa/validate.ts","tools/cosa/vcs.ts","tools/cosa/verify.ts","tsconfig.json","turbo.json"];
+// Paquete COT-014, en el orden en que se lee. r = lee, w = puede editar, o = prueba protegida.
+const COT = [["cosa/packages/COT-014.yaml","r",710],["manifests/pedidos-cotizacion.yaml","w",164],["contracts/pedidos/calcular_total.md","r",362],["contracts/promociones/calcular_descuento.md","r",230],["src/pedidos/cotizacion/total.ts","w",265],["tests/unit/pedidos/cotizacion/total.test.ts","w",189],["tests/acceptance/pedidos/cotizacion/total.test.ts","o",383]];
+// Sin mapa: una búsqueda plausible, ilustrativa. Abre lo que suena relacionado.
+const WANDER = ["README.md","package.json","src/pedidos/cotizacion/total.ts","src/pedidos/confirmacion/confirmar.ts","src/promociones/calcular_descuento.ts","tests/unit/pedidos/cotizacion/total.test.ts","tests/acceptance/pedidos/cotizacion/total.test.ts","tests/acceptance/pedidos/confirmacion/confirmar.test.ts","tests/acceptance/promociones/calcular_descuento.test.ts","tools/cosa/cli.ts","tools/cosa/model.ts","tools/cosa/validate.ts","tools/cosa/discover.ts","tests/acceptance/herramienta/fixture.ts","tests/acceptance/herramienta/discover.test.ts","docs/COSA.md","docs/DECISIONES.md","cosa/SPEC.md","AGENTS.md","tsconfig.json","tools/cosa/scope.ts","tools/cosa/run.ts"];
+const cells = FILES.map((f) => { const c = el("i", { title: f }); $("field").append(c); return c; });
+let heroTimer = 0;
+function hero(mode, animate) {
+  clearInterval(heroTimer);
+  cells.forEach((c) => (c.className = ""));
+  $("modeCosa").setAttribute("aria-pressed", mode === "cosa");
+  $("modeFree").setAttribute("aria-pressed", mode === "free");
+  const seq = mode === "cosa" ? COT.map(([f, k]) => [f, k]) : WANDER.map((f) => [f, "x"]);
+  $("heroCap").innerHTML = mode === "cosa"
+    ? "Each square is a real file in the COSA repository. To apply a discount to a quote total, package <code>COT-014</code> gives the agent these 7."
+    : "Without a map, the agent opens whatever sounds related until it believes it has understood. This path is <b>illustrative</b>, not a measurement: how much context COSA saves is exactly what remains to be measured.";
+  $("field").setAttribute("aria-label", mode === "cosa" ? "The 85 files in this repository. With COSA the agent opens 7." : "The 85 files in this repository. Without a map, the agent opens 22 along an illustrative path.");
+  let i = 0;
+  const show = () => {
+    const [f, k] = seq[i++];
+    cells[FILES.indexOf(f)].className = k;
+    $("heroCount").textContent = i;
+    $("heroTokens").textContent = mode === "cosa" ? fmt(COT.slice(0, i).reduce((s, x) => s + x[2], 0)) + " tokens" : "tokens not measured";
+  };
+  if (!animate || reduced) { while (i < seq.length) show(); return; }
+  $("heroCount").textContent = 0;
+  heroTimer = setInterval(() => { show(); if (i >= seq.length) clearInterval(heroTimer); }, mode === "cosa" ? 260 : 110);
+}
+$("modeCosa").onclick = () => hero("cosa", true);
+$("modeFree").onclick = () => hero("free", true);
+hero("cosa", false);
+
+/* ---- 2. Árbol e impacto ---------------------------------------------- */
+const CAPS = [
+  ["pedidos.cotizacion.calcular_total", "Calculates the final amount of a quote in cents, with the discount applied", ["promociones.calcular_descuento"], 40],
+  ["pedidos.confirmacion.confirmar", "Confirms an order and returns its status along with the quoted total", ["pedidos.cotizacion.calcular_total"], 84],
+  ["promociones.calcular_descuento", "Returns the discount in cents for a subtotal and a promotional code", [], 150],
+  ["herramienta.validar_estructura", "Validates the repository's schemas, references, crossings between domains and cycles", [], 216],
+  ["herramienta.descubrir", "Shows the logical tree, finds reusable capabilities and lists the context to read", [], 250],
+  ["herramienta.analizar_impacto", "Lists a capability's direct and transitive consumers", [], 284],
+  ["herramienta.comprobar_alcance", "Checks that a package's patch stays within its authorized paths", [], 318],
+  ["herramienta.detectar_secretos", "Detects obvious secrets in versioned files", [], 352],
+  ["herramienta.ejecutar_paquete", "Launches the implementer agent on a frozen package, and repairs or escalates", [], 386],
+  ["herramienta.verificar_candidato", "Verifies a candidate on a clean checkout and issues a verdict", [], 420],
+  ["herramienta.crear_paquete", "Creates a draft package, its oracle and its check", [], 454],
+  ["herramienta.congelar_paquete", "Checks that a package is ready and freezes it on its branch", [], 488],
+  ["herramienta.registrar_evidencia", "Copies a package's evidence to its versioned destination and checks that it is identical", [], 522],
+];
+const tree = $("tree");
+const box = (x, y, w, label, cls, id) => { const g = svg("g", { class: "n " + (cls || ""), transform: `translate(${x} ${y - 14})` }); g.append(svg("rect", { width: w, height: 28, rx: 7 }), svg("text", { x: 10, y: 19 }, label)); if (id) g.dataset.id = id; tree.append(g); return g; };
+const link = (x1, y1, x2, y2) => tree.append(svg("path", { class: "e", d: `M${x1} ${y1}H${(x1 + x2) / 2}V${y2}H${x2}` }));
+link(130, 230, 160, 62); link(130, 230, 160, 150); link(130, 230, 160, 369);
+link(290, 62, 320, 40); link(290, 62, 320, 84); link(440, 40, 470, 40); link(440, 84, 470, 84);
+link(290, 150, 470, 150); CAPS.slice(3).forEach((c) => link(290, 369, 470, c[3]));
+box(10, 230, 120, "tienda-ejemplo"); box(160, 62, 130, "pedidos"); box(160, 150, 130, "promociones"); box(160, 369, 130, "herramienta");
+box(320, 40, 120, "cotizacion"); box(320, 84, 120, "confirmacion");
+const depEls = [], capEls = {};
+CAPS.forEach(([id, , deps, y]) => deps.forEach((t) => { const ty = CAPS.find((c) => c[0] === t)[3]; const bend = 800 + Math.abs(ty - y) * 0.45; const p = svg("path", { class: "dep", d: `M770 ${y}C${bend} ${y},${bend} ${ty},772 ${ty}`, "marker-end": "url(#ta)" }); p.dataset.from = id; p.dataset.to = t; depEls.push(p); }));
+const defs = svg("defs"); const mk = svg("marker", { id: "ta", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto" }); mk.append(svg("path", { d: "M0 0L10 5L0 10z", fill: "context-stroke" })); defs.append(mk); tree.append(defs, ...depEls);
+CAPS.forEach(([id, , , y]) => { const g = box(470, y, 300, id, "cap", id); g.setAttribute("tabindex", 0); g.setAttribute("role", "button"); capEls[id] = g; g.onclick = () => pick(id); g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(id); } }; });
+function consumers(id) { // mismo recorrido en anchura que cosa impact
+  const out = [], seen = new Set([id]); let frontier = [id];
+  for (let d = 1; frontier.length; d++) {
+    const next = new Map();
+    for (const via of [...frontier].sort()) for (const c of CAPS) if (c[2].includes(via) && !seen.has(c[0]) && !next.has(c[0])) next.set(c[0], via);
+    frontier = [...next.keys()].sort(); frontier.forEach((c) => { seen.add(c); out.push({ c, d, via: next.get(c) }); });
+  }
+  return out;
+}
+function pick(id) {
+  const cap = CAPS.find((c) => c[0] === id), cons = consumers(id);
+  for (const k in capEls) capEls[k].classList.remove("sel", "hit");
+  capEls[id].classList.add("sel");
+  cons.forEach(({ c, d }) => { capEls[c].classList.add("hit"); });
+  depEls.forEach((p) => p.classList.toggle("on", cons.some((x) => x.c === p.dataset.from && x.via === p.dataset.to)));
+  $("capName").textContent = id; $("capSum").textContent = cap[1]; $("capCmd").textContent = "bun run cosa impact " + id;
+  const ul = $("capImpact"); ul.textContent = "";
+  if (!cons.length) ul.append(el("li", {}, "Nobody declares it as a dependency. It can be changed without reviewing other contracts."));
+  cons.forEach(({ c, d, via }) => { const li = el("li"); li.append(el("code", {}, c), document.createTextNode(d === 1 ? " uses it directly." : ` is affected through ${via.split(".").pop()} (distance ${d}).`)); ul.append(li); });
+}
+pick("promociones.calcular_descuento");
+
+/* ---- 3. Descubrimiento progresivo ------------------------------------ */
+const STEPS = [["1. Root index", "Which domains exist"], ["2. Manifest", "What it does and doesn't do"], ["3. Contracts and tests", "What it promises, and to whom"], ["4. Implementation", "Only now, the code"]];
+const CTX = [["cosa/index.yaml", 231, 0], ["manifests/pedidos-cotizacion.yaml", 164, 1], ["contracts/pedidos/calcular_total.md", 362, 2], ["tests/acceptance/…/total.test.ts", 383, 2], ["contracts/promociones/calcular_descuento.md", 230, 2], ["contracts/pedidos/confirmar.md", 229, 2], ["src/pedidos/cotizacion/total.ts", 265, 3]];
+const fileEls = CTX.map(([f, t]) => { const li = el("li"); li.append(el("span", {}, f), el("span", { class: "num" }, fmt(t))); $("files").append(li); return li; });
+const stepBtns = STEPS.map(([a, b], i) => { const bt = el("button"); bt.append(el("b", {}, a), el("span", {}, b)); bt.onclick = () => step(i); $("steps").append(bt); return bt; });
+function step(n) {
+  stepBtns.forEach((b, i) => b.setAttribute("aria-pressed", i === n));
+  let sum = 0;
+  CTX.forEach(([, t, s], i) => { fileEls[i].classList.toggle("on", s <= n); fileEls[i].classList.toggle("now", s === n); if (s <= n) sum += t; });
+  $("readNow").textContent = fmt(sum); $("barNow").style.width = (sum / 71866 * 100).toFixed(2) + "%";
+}
+step(3);
+
+/* ---- 4. Paquete ------------------------------------------------------- */
+const PARTS = { read: ["What it reads", "Everything the agent needs to read to get started. It does not explore any further."], write: ["What it may edit", "Exact paths, five at most. A patch that touches anything else fails the scope control."], reuse: ["What it reuses", "Before creating something new, you have to write down which existing capabilities were examined and what was decided."], accept: ["How it is measured", "Concrete cases. The tests that check them are protected: the agent cannot change them to make them pass."], stop: ["When to stop", "A budget of attempts and time, and conditions for stopping and handing the decision back to a person."] };
+const chipEls = {};
+for (const k in PARTS) { const b = el("button", {}, PARTS[k][0]); b.onclick = () => part(k); chipEls[k] = b; $("chips").append(b); }
+function part(k) { for (const j in chipEls) chipEls[j].setAttribute("aria-pressed", j === k); document.querySelectorAll("#yaml span").forEach((s) => s.classList.toggle("on", s.dataset.g === k)); $("pkgNote").textContent = PARTS[k][1]; }
+part("write");
+
+/* ---- 5. Corrida real de COSA-001 ------------------------------------- */
+const RUN = [["Freeze", "Package, contract and tests in one commit"], ["Attempt 1", "fx cut off midway; partial patch"], ["Attempt 2", "Receives the failed controls and repairs"], ["Verify", "Another session, clean checkout"], ["CI", "GitHub passes the same commit"], ["Integrate", "A person does the merge"]];
+const CONTROLS = [["Scope", "y", "y", "y"], ["Structure", "y", "y", "y"], ["Protected test for cosa impact", "n", "y", "y"], ["Full regression", "n", "y", "y"], ["Secrets", "y", "y", "y"]];
+const stageEls = RUN.map(([a, b]) => { const li = el("li"); li.append(el("b", {}, a), document.createTextNode(b)); $("stages").append(li); return li; });
+const cellEls = [[], [], []];
+CONTROLS.forEach(([name, ...r]) => { const tr = el("tr"); tr.append(el("td", {}, name)); r.forEach((v, i) => { const td = el("td", { class: "c " + v }, v === "y" ? "✓ passed" : "✗ failed"); cellEls[i].push(td); tr.append(td); }); $("matrix").tBodies[0].append(tr); });
+const NOTES = ["The package is frozen. The protected test fails, as it should: the command doesn't exist yet.", "First attempt: two controls in red. The agent is told which ones and why.", "Repair: all five controls in green. Two of three attempts used.", "Independent verification repeats the controls with the tool from before the patch.", "Continuous integration confirms on the same commit.", "Integrated. The cosa impact command is now part of the tool."];
+let playTimer = 0;
+function frame(n) { // n = etapa actual; -1 = estado final
+  const done = n < 0;
+  stageEls.forEach((s, i) => { s.classList.toggle("wait", !done && i > n); s.classList.toggle("now", !done && i === n); });
+  cellEls.forEach((col, i) => col.forEach((td) => td.classList.toggle("wait", !done && n < i + 1)));
+  $("playNote").textContent = done ? "" : NOTES[n];
+}
+$("play").onclick = () => {
+  clearInterval(playTimer); let n = 0; frame(0);
+  if (reduced) { frame(-1); return; }
+  playTimer = setInterval(() => { n++; if (n >= RUN.length) { clearInterval(playTimer); setTimeout(() => frame(-1), 2600); return; } frame(n); }, 2200);
+};
+frame(-1);
+
+/* ---- 6. Herramienta confiable ---------------------------------------- */
+function tamper(on) {
+  $("tamper").setAttribute("aria-pressed", on);
+  $("vOwn").textContent = "✓ passed"; $("vOwn").className = "y";
+  $("vTrusted").textContent = on ? "✗ rejected" : "✓ passed"; $("vTrusted").className = on ? "n" : "y";
+}
+$("tamper").onclick = () => tamper($("tamper").getAttribute("aria-pressed") !== "true");
+tamper(true);
+/* ---- 7. Los 12 paquetes ---------------------------------------------- */
+// Sumas de cosa/evidence/COSA-*/*-implementador-*.yaml: [id, qué, modelo, revisiones, intentos, minutos, tokens de entrada]
+const PKGS = [
+  ["COSA-001", "cosa impact", "gpt-6-luna", 1, 2, 1.75, 164272],
+  ["COSA-002", "Where impact appears in the help", "gpt-6-luna", 1, 1, 0.66, 82485],
+  ["COSA-003", "The verifier receives the controls", "gpt-6-luna", 1, 3, 2.4, 284977],
+  ["COSA-004", "Don't verify without a patch", "gpt-6-luna", 1, 1, 0.8, 66636],
+  ["COSA-005", "Scope of the principal agent", "gpt-6-luna", 1, 1, 1.32, 121168],
+  ["COSA-006", "Policy from the base revision", "gpt-6-luna", 1, 1, 0.84, 56525],
+  ["COSA-007", "cosa new", "gpt-6-luna", 3, 3, 4.03, 618585],
+  ["COSA-008", "cosa freeze", "gpt-6.2-sol", 9, 11, 27.9, 4009734],
+  ["COSA-009", "Runtime failures", "gpt-6.2-sol", 4, 4, 15.92, 2680569],
+  ["COSA-010", "Materiality criterion", "gpt-6.2-sol", 1, 1, 1.16, 79113],
+  ["COSA-011", "cosa evidence", "gpt-6.2-sol", 2, 2, 4.09, 440900],
+  ["COSA-012", "opencode runtime", "gpt-6.2-sol", 2, 3, 7.73, 1429967],
+];
+const METRICS = [["Revisions", 3, "Package revisions until integration"], ["Minutes", 5, "Implementer minutes"], ["Tokens", 6, "Implementer input tokens"]];
+const pkRows = PKGS.map((p) => {
+  const row = el("div", { class: "pk", tabindex: 0 }), tr = el("div", { class: "tr" }), bar = el("i"), val = el("span", { class: "num" });
+  tr.append(bar, val); row.append(el("span", { class: "mono" }, p[0]), tr); $("pkgs").append(row);
+  row.onmouseenter = row.onfocus = () => { $("pkDetail").textContent = `${p[0]} · ${p[1]} · ${p[2]}: revisions ${p[3]}, attempts ${p[4]}, minutes ${fmt(p[5])}, tokens ${fmt(p[6])}.`; };
+  const line = el("tr"); p.forEach((v, i) => line.append(el("td", i > 2 ? { class: "num" } : {}, i > 2 ? fmt(v) : v))); $("pkTable").tBodies[0].append(line);
+  return [bar, val, p];
+});
+const metricBtns = METRICS.map(([name], i) => { const b = el("button", {}, name); b.onclick = () => metric(i); $("metrics").append(b); return b; });
+function metric(n) {
+  const [, col, title] = METRICS[n], max = Math.max(...PKGS.map((p) => p[col]));
+  metricBtns.forEach((b, i) => b.setAttribute("aria-pressed", i === n));
+  $("pkTitle").textContent = title;
+  pkRows.forEach(([bar, val, p]) => { bar.style.width = (p[col] / max * 100).toFixed(2) + "%"; val.textContent = fmt(p[col]); });
+}
+$("pkDetail").textContent = "Hover over or focus a package to see its details.";
+metric(0);
+</script>
+</body>
+</html>

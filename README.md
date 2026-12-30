@@ -2,11 +2,11 @@
 
 **English** · [Español](docs/README.es.md)
 
-> The rest of the documentation, the contracts and the example domains are in Spanish.
+> Apart from this README and the guide, the documentation, the contracts and the example domains are in Spanish.
 
 A starter repository for building software with a context-oriented architecture: an agent finds, understands and modifies a capability by reading a bounded subset of the code, and CI checks that the map of the system is still true.
 
-**First time here?** Start with [the COSA guide](docs/COSA.md) (in Spanish): it explains the idea with examples and no jargon.
+**First time here?** Start with [the COSA guide](docs/COSA.en.md): it explains the idea with examples and no jargon.
 
 The `cosa` tool is one more domain in the repository and is built with its own workflow: a frozen package, an implementer agent launched with [fx](https://fx.sh) and an independent verification. See [Self-construction](#self-construction).
 
@@ -51,7 +51,7 @@ apps/web/                 Page that explains COSA (served with `bun run dev`)
 turbo.json                Monorepo tasks, with Turborepo's terminal UI
 tools/cosa/               The cosa tool (`herramienta` domain): validate, discover, run and verify
 .cosa/runs/               Per-attempt evidence (not under version control)
-docs/COSA.md              Guide for people: what COSA is and how it works, with examples
+docs/COSA.en.md           Guide for people: what COSA is and how it works, with examples (Spanish: docs/COSA.md)
 docs/DECISIONES.md        What the seed decided where the specification leaves room
 docs/FASE-2.md            Goal, protocol, package log and pending work for the current phase
 ```
@@ -155,7 +155,7 @@ For this repository in particular:
 4. **Move the tool to `packages/cosa`** now that the repository is a monorepo. It is the step before publishing it as an installable package.
 5. **Add a one-page `CONTRIBUTING.md`:** how to propose a change to the tool (with a package) and how to propose one to the specification (in `docs/DECISIONES.md`).
 
-Recommendations about the project in general are in [the guide](docs/COSA.md#recomendaciones-para-el-crecimiento) (in Spanish).
+Recommendations about the project in general are in [the guide](docs/COSA.en.md#recommendations-for-growth).
 
 ## License
 
